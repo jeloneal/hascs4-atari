@@ -1,0 +1,14 @@
+--- a/engine/Native.c
++++ b/engine/Native.c
+@@ -1516,7 +1516,11 @@
+    am Level haengt; ein natives Spiel hat keinen Grund, sie zu tragen. */
+ static int QuellDialogSchreiben(unsigned n, int coded, const char *out)
+ {
++#ifdef __MINT__
++	static char buf[16];   /* nur der Konverter; den gibt es auf dem Atari nicht */
++#else
+ 	static char buf[256 * 1024];
++#endif
+ 	unsigned long len;
+ 	size_t platz, neu;
+ 	char *utf8;

@@ -1,0 +1,23 @@
+# Aufseher: ~/archaeologie (Adapter c_port). Start siehe NOTES.md
+[projekt]
+name = "hascs4"
+variante = "port"
+adapter = "c_port"
+checkout = "."
+material = ["spiele"]
+
+[[stufe]]
+name = "local"
+harness = "opencode"
+modell = "llamacpp/qwen4-35b-a3b"
+time_budget_s = 3600
+entwurf_s = 1200
+max_attempts = 2
+budget_counts = false
+max_budget_endings = 2
+
+[[stufe]]
+name = "human"
+human = true
+time_budget_s = 0
+max_attempts = 0

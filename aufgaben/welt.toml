@@ -1,0 +1,4 @@
+titel = "Anzeige: Spielfeld zeichnen"
+bereich = "anzeige"
+dateien = ["plattform/welt.c"]
+zeilen = 100

@@ -1,0 +1,144 @@
+--- a/engine/Game.c
++++ b/engine/Game.c
+@@ -231,16 +231,18 @@
+ 	of = dx / 2; ct = 1;
+ 
+ 	while (dx >= ct) {
++		LevelTyp *f;   /* das Feld des Strahls, einmal geholt statt fuenfmal ueber zwei Zeiger */
+ 		x0 += ix; y0 += ax; of += dy;
+ 		if (of >= dx) {
+ 			of -= dx; x0 += ay; y0 += iy;
+ 		}
+-		if (LevelSpieler & ~SichtBereich[x0][y0].Spezial) {
+-			SichtBereich[x0][y0].Spezial |= LevelSpieler;
++		f = &SichtBereich[x0][y0];
++		if (LevelSpieler & ~f->Spezial) {
++			f->Spezial |= LevelSpieler;
+ 			if (ct <= (int)Weite
+-			 || (LevelSichtbar & SichtBereich[x0][y0].Spezial
++			 || (LevelSichtbar & f->Spezial
+ 			  && SLicht & ~Spieler.Status))
+-				SichtBereich[x0][y0].Spezial |= LevelBekannt;
++				f->Spezial |= LevelBekannt;
+ 		}
+ 		/* Die Helligkeit dieser Kachel, aus dem Strahlabstand,
+ 		   den diese Schleife ohnehin mitzaehlt. Mehrere
+@@ -250,9 +252,9 @@
+ 		   Nur eine Zahl *neben* der Sichtbarkeit: welche
+ 		   Kacheln bekannt sind, entscheidet weiterhin der
+ 		   Zweig darueber, unveraendert. */
+-		if (LevelBekannt & SichtBereich[x0][y0].Spezial)
++		if (SichtLicht && (LevelBekannt & f->Spezial))
+ 			SetzeLicht(x0, y0, ct);
+-		if (FeldDurchsichtig & ~Felder[SichtBereich[x0][y0].Feld].Spezial)
++		if (FeldDurchsichtig & ~Felder[f->Feld].Spezial)
+ 			return;
+ 		ct++;
+ 	}
+--- a/engine/Global.c
++++ b/engine/Global.c
+@@ -390,10 +390,19 @@
+ 	free(SichtUmgedreht);
+ 	SichtUmgedreht = calloc((size_t)span * span, 1);
+ 	if (!SichtUmgedreht) Error("Kein Speicher fuer den Sichtbereich", 0);
++#ifdef SPARSAM
++	/* Das Lichtfeld liest nur der Renderer von HASCS IV; der Atari zeichnet kein Licht. Ohne Feld lassen SetzeLicht und SichtVorherMerken die Arbeit sein. */
++	SichtLicht     = NULL;
++#else
+ 	SichtLicht     = calloc((size_t)span * span, 1);
++#endif
+ 	SichtWarm      = calloc((size_t)span * span, 1);
+ 	SichtWarmPhase = calloc((size_t)span * span, 1);
++#ifdef SPARSAM
++	if (!SichtWarm || !SichtWarmPhase)
++#else
+ 	if (!SichtLicht || !SichtWarm || !SichtWarmPhase)
++#endif
+ 		Error("Kein Speicher fuer das Licht", 0);
+ 	SichtLichtSpan = span;
+ 	/* Eine neue Spannweite macht jede Aufnahme ungueltig -- sie ist in
+@@ -624,6 +633,43 @@
+ 	}
+ }
+ 
++#ifdef SPARSAM
++/* SichtLevelUmrechnung eingebunden: SceneCels, SetNewSprite und
++   SceneTileInWorld rufen sie fuer jede Sichtkachel mehrmals je Zug, und
++   gcc 4.6 bindet sie von selbst nicht ein. Gleiche Rechnung. */
++static inline __attribute__((always_inline)) void SichtUmEingebunden(unsigned x, unsigned y, unsigned *ref_i, unsigned *ref_j)
++{
++#define i (*ref_i)
++#define j (*ref_j)
++	int xh = (int)Spieler.x + (int)x - (int)MaxSichtweite;
++	int yh = (int)Spieler.y + (int)y - (int)MaxSichtweite;
++	if (LvlCyclic) {
++		int bw = (int)(LevelBreite + 1);
++		int bh = (int)(LevelHoehe + 1);
++		/* Dasselbe wie ((xh % bw) + bw) % bw, ohne Division: xh liegt
++		   hoechstens eine Sichtweite neben dem Level (der 68030 teilt
++		   in 40 bis 90 Takten, und dies laeuft fuer jede Sichtkachel
++		   mehrmals je Zug). */
++		while (xh < 0) xh += bw;
++		while (xh >= bw) xh -= bw;
++		while (yh < 0) yh += bh;
++		while (yh >= bh) yh -= bh;
++		i = xh;
++		j = yh;
++	} else {
++		if (xh < 0) i = 0;
++		else if (xh > (int)LevelBreite) i = LevelBreite;
++		else i = xh;
++		if (yh < 0) j = 0;
++		else if (yh > (int)LevelHoehe) j = LevelHoehe;
++		else j = yh;
++	}
++#undef i
++#undef j
++}
++#define SichtLevelUmrechnung(x, y, i, j) SichtUmEingebunden(x, y, i, j)
++
++#endif
+ /* Wo das Level fuer den Spieler aufhoert: am Rand eines nicht zyklischen,
+    und an der Naht einer Achse, ueber die er nicht kommt. */
+ static int SceneTileInWorld(unsigned x, unsigned y, unsigned *xl, unsigned *yl)
+@@ -2585,6 +2631,13 @@
+ #undef j
+ }
+ 
++#ifdef SPARSAM
++#undef SichtLevelUmrechnung
++void SichtLevelUmrechnung(unsigned x, unsigned y, unsigned *ref_i, unsigned *ref_j)
++{
++	SichtUmEingebunden(x, y, ref_i, ref_j);
++}
++#else
+ void SichtLevelUmrechnung(unsigned x, unsigned y, unsigned *ref_i, unsigned *ref_j)
+ {
+ #define i (*ref_i)
+@@ -2594,8 +2647,16 @@
+ 	if (LvlCyclic) {
+ 		int bw = (int)(LevelBreite + 1);
+ 		int bh = (int)(LevelHoehe + 1);
+-		i = ((xh % bw) + bw) % bw;
+-		j = ((yh % bh) + bh) % bh;
++		/* Dasselbe wie ((xh % bw) + bw) % bw, ohne Division: xh liegt
++		   hoechstens eine Sichtweite neben dem Level (der 68030 teilt
++		   in 40 bis 90 Takten, und dies laeuft fuer jede Sichtkachel
++		   mehrmals je Zug). */
++		while (xh < 0) xh += bw;
++		while (xh >= bw) xh -= bw;
++		while (yh < 0) yh += bh;
++		while (yh >= bh) yh -= bh;
++		i = xh;
++		j = yh;
+ 	} else {
+ 		if (xh < 0) i = 0;
+ 		else if (xh > (int)LevelBreite) i = LevelBreite;
+@@ -2607,6 +2668,7 @@
+ #undef i
+ #undef j
+ }
++#endif
+ 
+ /* Wo das Feld (x, y) im Sichtbereich steht. Kirchner rechnete modulo der
+    Levelbreite, und solange die Sicht schmaler als jedes Level war, gab es

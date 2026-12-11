@@ -1,0 +1,43 @@
+--- a/engine/Graphics.c
++++ b/engine/Graphics.c
+@@ -4,7 +4,9 @@
+ #include <arpa/inet.h> /* byte order htons() ntohs()*/
+ #include <stdio.h>
+ #include <assert.h>
++#ifndef OHNE_PNG
+ #include <png.h>
++#endif
+ #include "Charset.h"
+ #include "Font.h"
+ #include "Graphics.h"
+@@ -209,7 +211,7 @@
+ 	FensterLw.marke = 0;
+ }
+ 
+-static TileInfo KachelVon(const SpriteType *sprite)
++static TileInfo KachelVon(SpriteType *sprite)   /* const: gcc 4.6 vergleicht die Zeiger sonst nicht */
+ {
+ 	if (sprite >= (SpriteType*)FelderSprite &&
+ 	    sprite < (SpriteType*)FelderSprite + MaxSprites)
+@@ -1080,6 +1082,13 @@
+ 
+ /* Ein PNG als 8-Bit-RGBA, Zeile fuer Zeile; NULL, wenn es nicht geht.
+    Der Aufrufer gibt die Punkte mit free() frei. */
++#ifdef OHNE_PNG
++uint8_t *PngLesen(const char *path, unsigned *ref_w, unsigned *ref_h)
++{
++	(void)path; (void)ref_w; (void)ref_h;
++	return NULL;
++}
++#else
+ uint8_t *PngLesen(const char *path, unsigned *ref_w, unsigned *ref_h)
+ {
+ 	FILE *f = fopen(path, "rb");
+@@ -1142,6 +1151,7 @@
+ 	*ref_h = h;
+ 	return pixels;
+ }
++#endif
+ 
+ int LoadSpritePNG(const char *path, SpriteType *sprite)
+ {

@@ -1,0 +1,187 @@
+--- a/engine/Dialog.c	2026-12-09 14:47:37.117412192 +0100
++++ b/engine/Dialog.c	2026-12-09 14:47:37.119428760 +0100
+@@ -2539,7 +2539,9 @@
+ 
+ int LehrmeisterImSpiel(void)
+ {
+-	static V2DialogLine zeilen[V2_MAX_DIALOG];
++	static V2DialogLine (*zeilen_bedarf)[V2_MAX_DIALOG];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!zeilen_bedarf && !(zeilen_bedarf = calloc(1, sizeof *zeilen_bedarf))) Error("Kein Speicher", 1);
++#define zeilen (*zeilen_bedarf)
+ 	static unsigned char gesehen[1000];
+ 	DIR *d = opendir(DiaPath);
+ 	struct dirent *e;
+@@ -2565,6 +2567,7 @@
+ 	ShowError = alt;
+ 	return da;
+ }
++#undef zeilen
+ 
+ void DoDialog(unsigned n)
+ {
+--- a/engine/Disk.c	2026-12-09 14:47:37.119869282 +0100
++++ b/engine/Disk.c	2026-12-09 14:47:37.122120903 +0100
+@@ -734,8 +734,12 @@
+ 	   benennt die Monster eines Levels aus MonsterKlasse, und eine
+ 	   Tabelle, die waehrend des Lesens waechst, gaebe den spaeteren
+ 	   Leveln die Namen der frueheren statt die der DAT. */
+-	static MonsterTyp klassen[MaxSprites];
+-	static GegenstandTyp gegen[MaxSprites];
++	static MonsterTyp (*klassen_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	static GegenstandTyp (*gegen_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!klassen_bedarf && !(klassen_bedarf = calloc(1, sizeof *klassen_bedarf))) Error("Kein Speicher", 1);
++#define klassen (*klassen_bedarf)
++	if (!gegen_bedarf && !(gegen_bedarf = calloc(1, sizeof *gegen_bedarf))) Error("Kein Speicher", 1);
++#define gegen (*gegen_bedarf)
+ 	unsigned n;
+ 
+ 	/* Die Vorlagen gehoeren zu einem Mustersatz: eine Monsternummer ist
+@@ -834,6 +838,8 @@
+ 	memcpy(GegenKlasse, gegen, sizeof gegen);
+ 	return gefuellt;
+ }
++#undef klassen
++#undef gegen
+ 
+ void LoadOrSaveDat(int Load, char *FileName)
+ {
+--- a/engine/GameMenu.c	2026-12-09 14:47:37.122903628 +0100
++++ b/engine/GameMenu.c	2026-12-09 14:47:37.123259997 +0100
+@@ -254,7 +254,9 @@
+                        const char *werkstatt)
+ {
+ 	GameEntry *g = &catalog->games[gewaehlt];
+-	static GameCatalog kopien;
++	static GameCatalog (*kopien_bedarf);      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!kopien_bedarf && !(kopien_bedarf = calloc(1, sizeof *kopien_bedarf))) Error("Kein Speicher", 1);
++#define kopien (*kopien_bedarf)
+ 	char name[256], ziel[1024];
+ 	struct stat st;
+ 	int i;
+@@ -291,3 +293,4 @@
+ 		return KopieFehler(ActivateFehler, ziel);
+ 	return 1;
+ }
++#undef kopien
+--- a/engine/MonsterWerte.c	2026-12-09 14:47:37.123325123 +0100
++++ b/engine/MonsterWerte.c	2026-12-09 14:47:37.123395299 +0100
+@@ -18,7 +18,7 @@
+ 	unsigned werte[MonsterWertAnzahl];
+ } ZeileTyp;
+ 
+-static ZeileTyp Zeilen[MaxZeilen];
++static ZeileTyp *Zeilen; static unsigned ZeilenPlatz;      /* Atari-Port: wächst in Schritten von 128 statt fest 2048 (patches/15) */
+ static unsigned AnzahlZeilen;
+ static char GeladenFuer[sizeof ActiveGameDir + 1]; /* "" = nichts geladen */
+ static char GeladenAus[256];
+@@ -70,6 +70,7 @@
+ 		if (strcmp(spiel, "*") != 0 && strcmp(spiel, ActiveGameDir) != 0)
+ 			continue;
+ 		if (AnzahlZeilen >= MaxZeilen) break;
++		if (AnzahlZeilen >= ZeilenPlatz) { ZeileTyp *neu = realloc(Zeilen, (ZeilenPlatz + 128) * sizeof *Zeilen); if (!neu) break; Zeilen = neu; ZeilenPlatz += 128; }
+ 		z = &Zeilen[AnzahlZeilen++];
+ 		Kern(feld[1], z->name, sizeof z->name);
+ 		z->eigenes = strcmp(spiel, "*") != 0;
+--- a/engine/Native.c	2026-12-09 14:47:37.115482110 +0100
++++ b/engine/Native.c	2026-12-09 14:47:37.117073898 +0100
+@@ -724,7 +724,9 @@
+ 	char *buf;
+ 	cJSON *j, *arr;
+ 	const cJSON *v;
+-	static TextTyp parsed[MaxText + 1];
++	static TextTyp (*parsed_bedarf)[MaxText + 1];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!parsed_bedarf && !(parsed_bedarf = calloc(1, sizeof *parsed_bedarf))) Error("Kein Speicher", 1);
++#define parsed (*parsed_bedarf)
+ 	unsigned count, i;
+ 	int ok = 1;
+ 
+@@ -776,6 +778,7 @@
+ 	AnzahlTexte = count;
+ 	return 1;
+ }
++#undef parsed
+ 
+ /* --- the native level format ------------------------------------------ */
+ 
+@@ -1250,9 +1253,15 @@
+ 	unsigned i;
+ 	/* Erst ganz lesen, dann uebernehmen: eine halb gelesene Tabelle
+ 	   ist schlimmer als die alte. */
+-	static FeldTyp felder[MaxSprites];
+-	static MonsterTyp klassen[MaxSprites];
+-	static GegenstandTyp gegen[MaxSprites];
++	static FeldTyp (*felder_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	static MonsterTyp (*klassen_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	static GegenstandTyp (*gegen_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!felder_bedarf && !(felder_bedarf = calloc(1, sizeof *felder_bedarf))) Error("Kein Speicher", 1);
++#define felder (*felder_bedarf)
++	if (!klassen_bedarf && !(klassen_bedarf = calloc(1, sizeof *klassen_bedarf))) Error("Kein Speicher", 1);
++#define klassen (*klassen_bedarf)
++	if (!gegen_bedarf && !(gegen_bedarf = calloc(1, sizeof *gegen_bedarf))) Error("Kein Speicher", 1);
++#define gegen (*gegen_bedarf)
+ 	static V1WaffenTyp waffen[100];
+ 	static V1RuestTyp ruest[100];
+ 
+@@ -1315,6 +1324,9 @@
+ 	fclose(f);
+ 	return -1;
+ }
++#undef felder
++#undef klassen
++#undef gegen
+ 
+ int NativeFormatLesen(const char *dir)
+ {
+@@ -1493,7 +1505,9 @@
+    liest ihn derselbe Parser wieder, und Fmt hat nichts mehr zu uebersetzen. */
+ static int ZeilenDialogSchreiben(unsigned n, const char *out)
+ {
+-	static V2DialogLine zeilen[V2_MAX_DIALOG];
++	static V2DialogLine (*zeilen_bedarf)[V2_MAX_DIALOG];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!zeilen_bedarf && !(zeilen_bedarf = calloc(1, sizeof *zeilen_bedarf))) Error("Kein Speicher", 1);
++#define zeilen (*zeilen_bedarf)
+ 	int count = 0, z;
+ 	FILE *f;
+ 
+@@ -1510,6 +1524,7 @@
+ 		}
+ 	return fclose(f) == 0 ? 1 : -1;
+ }
++#undef zeilen
+ 
+ /* Ein Programm in Tokenform: die Quelle, entschluesselt und in UTF-8.
+    Eine kodierte XDIALOG ist dasselbe Programm hinter einer Chiffre, die
+@@ -1620,10 +1635,18 @@
+ 			     char *sprName, size_t sprSize,
+ 			     char *datName, size_t datSize)
+ {
+-	static SpriteArrayType banks[4];
+-	static FeldTyp felder[MaxSprites];
+-	static MonsterTyp klassen[MaxSprites];
+-	static GegenstandTyp gegen[MaxSprites];
++	static SpriteArrayType (*banks_bedarf)[4];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	static FeldTyp (*felder_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	static MonsterTyp (*klassen_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	static GegenstandTyp (*gegen_bedarf)[MaxSprites];      /* Atari-Port: Speicher erst beim ersten Aufruf (patches/15) */
++	if (!banks_bedarf && !(banks_bedarf = calloc(1, sizeof *banks_bedarf))) Error("Kein Speicher", 1);
++#define banks (*banks_bedarf)
++	if (!felder_bedarf && !(felder_bedarf = calloc(1, sizeof *felder_bedarf))) Error("Kein Speicher", 1);
++#define felder (*felder_bedarf)
++	if (!klassen_bedarf && !(klassen_bedarf = calloc(1, sizeof *klassen_bedarf))) Error("Kein Speicher", 1);
++#define klassen (*klassen_bedarf)
++	if (!gegen_bedarf && !(gegen_bedarf = calloc(1, sizeof *gegen_bedarf))) Error("Kein Speicher", 1);
++#define gegen (*gegen_bedarf)
+ 	static V1WaffenTyp waffen[100];
+ 	static V1RuestTyp ruest[100];
+ 	String60Typ last, lastDat;
+@@ -1693,6 +1716,10 @@
+ 	V1DatLoaded = v1;
+ 	return ok && any && datName[0];
+ }
++#undef banks
++#undef felder
++#undef klassen
++#undef gegen
+ 
+ /* Jede Inschrift, als Zeilen in UTF-8 (LoadInschrift, nativer Zweig). */
+ static int WriteNativeInschriften(const char *dir)

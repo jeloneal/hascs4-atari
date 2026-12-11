@@ -1,0 +1,5 @@
+titel = "Farbe: Mauszeiger"
+bereich = "farbe"
+dateien = ["plattform/farbzeiger.c"]
+nach = ["farbkachel"]
+zeilen = 80

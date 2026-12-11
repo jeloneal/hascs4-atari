@@ -1,0 +1,35 @@
+--- a/engine/Austausch.c	2026-12-09 09:31:41.435151810 +0100
++++ b/engine/Austausch.c	2026-12-09 09:31:41.435244719 +0100
+@@ -392,8 +392,12 @@
+ 	return x == ja;
+ }
+ 
++void AustauschHinweis(void);      /* Atari: plattform/austausch_hinweis.c */
++
+ void SpielstaendeExportieren(void)
+ {
++	AustauschHinweis(); return;      /* Atari: kein Dateidialog, ein Hinweis zum Kopieren von Hand */
++	{
+ 	void *zip;
+ 	size_t l;
+ 	char meldung[300], name[160], ort[DateiPfadLaenge], t[DateiPfadLaenge + 64];
+@@ -414,10 +418,13 @@
+ 	} else
+ 		OutputText(TexteEnglisch ? "Not exported." : "Nicht exportiert.");
+ 	free(zip);
++	}
+ }
+ 
+ void SpielstaendeImportieren(void)
+ {
++	AustauschHinweis(); return;
++	{
+ 	AustauschTyp a;
+ 	void *daten;
+ 	size_t l;
+@@ -456,4 +463,5 @@
+ 		         : "%u Level einer neueren Fassung ausgelassen -- sie sind wie nie besucht.", weg);
+ 		OutputText(t);
+ 	}
++	}
+ }

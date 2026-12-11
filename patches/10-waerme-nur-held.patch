@@ -1,0 +1,17 @@
+--- a/engine/Game.c
++++ b/engine/Game.c
+@@ -73,8 +73,14 @@
+ 	int getroffen = 0;
+ 
+ 	if (weite <= 0) return 0;
++#ifdef SPARSAM
++	/* Den warmen Schein zeichnet der Atari nicht. Nur das Feld des Helden zählt: Unter einer Lampe sehen ihn die Monster weiter (HeldSichtbarWeite). */
++	for (sx = MaxSichtweite; sx <= MaxSichtweite; sx++)
++		for (sy = MaxSichtweite; sy <= MaxSichtweite; sy++) {
++#else
+ 	for (sx = 0; sx <= MaxSichtmal2; sx++)
+ 		for (sy = 0; sy <= MaxSichtmal2; sy++) {
++#endif
+ 			unsigned xl, yl;
+ 			int ax, ay, d;
+ 			unsigned long t;

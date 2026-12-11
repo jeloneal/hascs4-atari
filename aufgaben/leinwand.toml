@@ -1,0 +1,4 @@
+titel = "Fensterinhalte schnell verschieben"
+bereich = "grafik"
+dateien = ["plattform/leinwand_schnell.inc"]
+zeilen = 120

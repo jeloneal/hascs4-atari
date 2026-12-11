@@ -1,0 +1,5 @@
+titel = "Farbe: Langwort-Tricks für 8 Ebenen"
+bereich = "farbe"
+dateien = ["plattform/farbe_anzeige.c"]
+nach = ["farbe_anzeige"]
+zeilen = 80

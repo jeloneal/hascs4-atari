@@ -1,0 +1,12 @@
+--- a/engine/GameScanner.h
++++ b/engine/GameScanner.h
+@@ -3,7 +3,9 @@
+ 
+ #include "compat.h"   /* PfadLaenge */
+ 
++#ifndef MAX_GAMES
+ #define MAX_GAMES 50
++#endif
+ #define MAX_LANGUAGES 4
+ 
+ typedef enum {

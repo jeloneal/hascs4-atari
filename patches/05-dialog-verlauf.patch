@@ -1,0 +1,12 @@
+--- a/engine/Output.h
++++ b/engine/Output.h
+@@ -225,7 +225,9 @@
+  * es liest das Protokoll, nicht die Zellen des alten Fensters, und
+  * scrollt darueber in Bildschirmzeilen. Kirchners Zellfenster (F1) liest
+  * es weiter zeilenweise (DialogViewportRender). */
++#ifndef DIALOG_HISTORY_MAX
+ #define DIALOG_HISTORY_MAX 1000
++#endif
+ /* 60 Zeichen plus Abschluss -- in UTF-8 gerechnet, sonst schneidet eine
+    Zeile mit Umlauten mitten in einem Zeichen ab und der Rueckblick zeigt
+    ein Fragezeichen, wo das Fenster daneben den Text richtig hatte. */

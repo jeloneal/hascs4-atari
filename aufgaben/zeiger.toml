@@ -1,0 +1,4 @@
+titel = "Eingabe: Mauszeiger"
+bereich = "eingabe"
+dateien = ["plattform/zeiger.c"]
+zeilen = 80

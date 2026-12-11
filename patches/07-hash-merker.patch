@@ -1,0 +1,22 @@
+--- a/engine/Graphics.c
++++ b/engine/Graphics.c
+@@ -1039,14 +1039,17 @@
+    selbst, verglichen wird der ganze Inhalt -- also genau, auch wenn ein
+    Bild an derselben Stelle neu geladen wird. */
+ unsigned long SpriteHashGerechnet;
++#ifndef HashMerk
++#define HashMerk 2048   /* Zweierpotenz */
++#endif
+ 
+ uint32_t SpriteContentHash(SpriteType sprite)
+ {
+-	static struct { uint16_t inhalt[16]; uint32_t hash; int da; } merk[2048];
++	static struct { uint16_t inhalt[16]; uint32_t hash; int da; } merk[HashMerk];
+ 	uint8_t buf[32];
+ 	uint32_t i = 2166136261u;
+ 	for (int j = 0; j < 16; j++) i = (i ^ sprite[j]) * 16777619u;
+-	i = (i ^ (i >> 15)) & 2047u;
++	i = (i ^ (i >> 15)) & (HashMerk - 1u);
+ 	if (merk[i].da && memcmp(merk[i].inhalt, sprite, sizeof merk[i].inhalt) == 0)
+ 		return merk[i].hash;
+ 	for (int j = 0; j < 16; j++) {

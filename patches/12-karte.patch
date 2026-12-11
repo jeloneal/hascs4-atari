@@ -1,0 +1,127 @@
+--- a/engine/Magic.c	2026-12-09 07:31:02.234389224 +0100
++++ b/engine/Magic.c	2026-12-09 07:34:28.938721116 +0100
+@@ -31,8 +31,10 @@
+ {
+ 	unsigned r, row0 = f / 4 * 4, shift = 12 - (f % 4) * 4;
+ 	for (r = 0; r < 4; r++)
+-		(*s)[row0 + r] = htons((uint16_t)(ntohs((*s)[row0 + r])
+-			| ((uint16_t)(rows[r] & 0xF) << shift)));
++		/* In der Bytefolge des Rechners, wie jedes Sprite: so liest es SetSpritePart.
++		   Mit htons waren auf dem PC die Muster vertauscht (auf dem Atari gleich). */
++		(*s)[row0 + r] = (uint16_t)((*s)[row0 + r]
++			| ((uint16_t)(rows[r] & 0xF) << shift));
+ }
+ 
+ void MapLegendSprite(unsigned art, SpriteType *out)
+@@ -93,6 +95,59 @@
+ 		SetSpritePart(xk, yk, 0, &SystemSprite[0]);
+ }
+ 
++/* Die ganze Karte neu (Atari-Port). Kirchner schob sie um vier Punkte (Copy) und malte nur die neue Randreihe; die Leinwand kopiert aber
++   bytebreit, und vier Punkte sind ein halbes Byte. Feld für Feld über SetSpritePart kostete auf dem TT fast eine Sekunde: hier werden je vier Felder
++   zu einem Wort und direkt in die Leinwand des Fensters geschrieben -- dieselben Punkte, wie ZeigeFeld sie setzt. */
++static void AllesZeigen(VisionLage *L)
++{
++	LeinwandTyp *l = (LeinwandTyp *)FensterLeinwand();
++	unsigned x, y, i, sh, xl, yl;
++	uint16_t w[4], leer[4];
++	unsigned spalte[96]; unsigned char sichtbar[96];      /* je Kartenspalte: Levelspalte, im Level */
++	if (L->Anzahl > 96 || !l || l->ox != L->RahmenX || l->oy != L->RahmenY || l->b * 4 < L->Anzahl + 4 || l->h * 4 < L->Anzahl + 4) {
++		for (x = 0; x < L->Anzahl; x++)
++			for (y = 0; y < L->Anzahl; y++)
++				ZeigeFeld(L, x, y);
++		return;
++	}
++	for (i = 0; i < 4; i++) leer[i] = (uint16_t)(SystemSprite[0][i] >> 12 & 15);
++	/* NormalKoords rechnet x und y getrennt: einmal je Spalte statt je Feld (Division und Rest sind auf dem 68030 teuer) */
++	for (x = 0; x < L->Anzahl; x++) {
++		int x1 = L->XOff + (int)(x + Spieler.x) - (int)(L->Anzahl / 2);
++		NormalKoords(x1, 0, &spalte[x], &yl);
++		sichtbar[x] = LvlCyclic || (x1 >= 0 && x1 <= (int)LevelBreite);
++	}
++	for (y = 0; y < L->Anzahl; y++) {
++		int y1 = L->YOff + (int)(y + Spieler.y) - (int)(L->Anzahl / 2);
++		uint16_t *zeile = l->pix + (16 + 4 * y) * l->b + 1;
++		int zeileDa = LvlCyclic || (y1 >= 0 && y1 <= (int)LevelHoehe);
++		NormalKoords(0, y1, &xl, &yl);
++		w[0] = w[1] = w[2] = w[3] = 0;
++		for (x = 0; x < L->Anzahl; x++) {
++			int zeigen = zeileDa && sichtbar[x];
++			const uint16_t *m = leer;
++			uint16_t z[4];
++			xl = spalte[x];
++			if ((1<<0) & L->Art) zeigen = zeigen && LevelKarte & Level[xl][yl].Spezial;
++			if (zeigen) {
++				unsigned f = Felder[Level[xl][yl].Feld].Spezial % 16, j = f / 4 * 4, s2 = 12 - f % 4 * 4;
++				for (i = 0; i < 4; i++) z[i] = (uint16_t)(L->Sprite[j + i] >> s2 & 15);
++				m = z;
++			}
++			sh = 12 - x % 4 * 4;
++			for (i = 0; i < 4; i++) w[i] |= (uint16_t)(m[i] << sh);
++			if (x % 4 == 3) {
++				for (i = 0; i < 4; i++) { zeile[i * l->b + x / 4] = htons(w[i]); w[i] = 0; }
++			}
++		}
++	}
++	/* Was ZeigeFeld der Buchführung sagt: auf diesen Kacheln steht kein ganzes Bild mehr. */
++	for (x = 1; x <= L->Anzahl / 4; x++)
++		for (y = 1; y <= L->Anzahl / 4; y++)
++			l->kachel[x * l->h + y] = (TileInfo){-1, 0};
++	BildGeaendert();
++}
++
+ int Vision(unsigned Weite, unsigned Art, unsigned *ref_lx, unsigned *ref_ly)
+ {
+ #define lx (*ref_lx)
+@@ -149,9 +204,7 @@
+ 	ReserveScreen(L.RahmenX, L.RahmenY,
+ 		L.RahmenX + RahmenBreite, L.RahmenY + RahmenBreite);
+ 	L.XOff = 0; L.YOff = 0;
+-	for (x = 0; x <= L.Anzahl-1; x++)
+-		for (y = 0; y <= L.Anzahl-1; y++)
+-			ZeigeFeld(&L, x, y);
++	AllesZeigen(&L);
+ 	if ((1<<1) & Art) /* keine Verschiebung */
+ 		WaitInput(&mx, &my, &mb, &ch, -1);
+ 	else {
+@@ -173,36 +226,20 @@
+ 					ch = '2';
+ 			}
+ 			if (ch == '6' || ch == '9' || ch == '3') {
+-				Copy(3, (L.RahmenX+1)*16+4, (L.RahmenY+1)*16,
+-					(RahmenBreite-1)*16-4, (RahmenBreite-1)*16,
+-					(L.RahmenX+1)*16, (L.RahmenY+1)*16);
+ 				L.XOff++;
+-				for (x = 0; x <= L.Anzahl-1; x++)
+-					ZeigeFeld(&L, L.Anzahl-1, x);
++				AllesZeigen(&L);
+ 			}
+ 			if (ch == '1' || ch == '4' || ch == '7') {
+-				Copy(3, (L.RahmenX+1)*16, (L.RahmenY+1)*16,
+-					(RahmenBreite-1)*16-4, (RahmenBreite-1)*16,
+-					(L.RahmenX+1)*16+4, (L.RahmenY+1)*16);
+ 				L.XOff--;
+-				for (x = 0; x <= L.Anzahl-1; x++)
+-					ZeigeFeld(&L, 0, x);
++				AllesZeigen(&L);
+ 			}
+ 			if (ch == '7' || ch == '8' || ch == '9') {
+-				Copy(3, (L.RahmenX+1)*16, (L.RahmenY+1)*16,
+-					(RahmenBreite-1)*16, (RahmenBreite-1)*16-4,
+-					(L.RahmenX+1)*16, (L.RahmenY+1)*16+4);
+ 				L.YOff--;
+-				for (x = 0; x <= L.Anzahl-1; x++)
+-					ZeigeFeld(&L, x, 0);
++				AllesZeigen(&L);
+ 			}
+ 			if (ch == '1' || ch == '2' || ch == '3') {
+-				Copy(3, (L.RahmenX+1)*16, (L.RahmenY+1)*16+4,
+-					(RahmenBreite-1)*16, (RahmenBreite-1)*16-4,
+-					(L.RahmenX+1)*16, (L.RahmenY+1)*16);
+ 				L.YOff++;
+-				for (x = 0; x <= L.Anzahl-1; x++)
+-					ZeigeFeld(&L, x, L.Anzahl-1);
++				AllesZeigen(&L);
+ 			}
+ 			NewXMin = L.RahmenX; NewYMin = L.RahmenY;
+ 			NewXMax = L.RahmenX + RahmenBreite; NewYMax = L.RahmenY + RahmenBreite;

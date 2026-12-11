@@ -1,0 +1,5 @@
+titel = "Anzeige: Fenster (Menüs, Masken, Gespräche)"
+bereich = "anzeige"
+dateien = ["plattform/fenster.c"]
+nach = ["meldungen", "werte"]
+zeilen = 100

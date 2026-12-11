@@ -1,0 +1,20 @@
+--- a/engine/Graphics.c
++++ b/engine/Graphics.c
+@@ -641,7 +641,7 @@
+ 		}
+ }
+ 
+-void ScrollUp(unsigned x, unsigned y, unsigned w, unsigned h)
++static void ScrollUpAlt(unsigned x, unsigned y, unsigned w, unsigned h)
+ {
+ 	assert(x<RasterBreite && y < RasterHoehe
+ 	    && x+w<=RasterBreite && y+h <=RasterHoehe);
+@@ -746,7 +746,7 @@
+    Quelle neben ihr, liest sie den Schirm, und der muss dann noch der
+    alte sein. Zeile fuer Zeile in einen Zwischenspeicher, weil Quelle und
+    Ziel sich decken duerfen. */
+-void LeinwandKopieren(const unsigned char *quelle, int qpitch,
++static void LeinwandKopierenAlt(const unsigned char *quelle, int qpitch,
+                       int sx, int sy, int width, int height, int dx, int dy)
+ {
+ 	int sb = sx / 8, db = dx / 8;

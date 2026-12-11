@@ -1,0 +1,5 @@
+titel = "Anzeige: Spielauswahl"
+bereich = "anzeige"
+dateien = ["plattform/spielwahl.c"]
+nach = ["fenster"]
+zeilen = 150

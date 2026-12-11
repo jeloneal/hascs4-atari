@@ -1,0 +1,4 @@
+titel = "Farbe: Kacheln in Ebenen"
+bereich = "farbe"
+dateien = ["plattform/farbkachel.c"]
+zeilen = 100

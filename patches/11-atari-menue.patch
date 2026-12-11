@@ -1,0 +1,48 @@
+--- a/engine/Spieler.c	2026-12-09 07:28:36.450417322 +0100
++++ b/engine/Spieler.c	2026-12-09 07:28:36.450882121 +0100
+@@ -89,7 +89,8 @@
+ 	/* Eine Zeile hoeher und eine laenger als frueher, damit der Schalter
+ 	   oben Platz hat und Laden, Speichern, Beenden und Zurueck auf
+ 	   denselben Kacheln bleiben -- Zurueck auf 15,15. */
+-	NewScreen(8, 3, 24, 21, " HASCS IV ");
++	/* Atari: ohne "Neue Grafik" und "Vollbild", das Fenster vier Zeilen kürzer */
++	NewScreen(8, 3, 24, 17, " HASCS IV ");
+ 	/* Wo "Kluge Monster" stand (die Monster sind immer klug, Lew Palm
+ 	   2026-10-17), steht der Hunger (Lew Palm, 2026-10-16): an wie im
+ 	   Original, aus kostet ein Zug keine Nahrung. Ein Literal, kein Spiel
+@@ -109,31 +110,22 @@
+ 	   gibt es kein F1 (Lew Palm, 2026-10-17). An heisst die neue. Ein
+ 	   Literal, wie die beiden Schalter darueber -- kein Spiel kennt
+ 	   eine Nummer dafuer (Fallgrube 28). */
+-	grafik = AddObject(2, 14, 20, 1,
+-			   TexteEnglisch ? "  New graphics" : "   Neue Grafik",
+-			   BigText|Outlined|Selectable);
+-	if (NeueGrafik) SetFlagSelected(grafik, 1);
++	grafik = voll = 0;
+ 	/* Vollbild, am Desktop und im Browser (Lew Palm, 2026-10-17): am
+ 	   Handy gibt es kein F11. */
+-	voll = AddObject(2, 16, 20, 1,
+-			 TexteEnglisch ? "   Full screen" : "     Vollbild",
+-			 BigText|Outlined|Selectable);
+-	if (VollbildAn()) SetFlagSelected(voll, 1);
+ 	/* Welche Fassung das ist, klein unter den Knoepfen -- wer einen
+ 	   Fehler meldet, nennt sie (Version.h). */
+ 	/* Die Spielstaende als Datei (Lew Palm, 2026-10-15): hier nur
+ 	   hinaus -- hinein kommen sie in der Titelmaske, bevor ein Held
+ 	   laeuft. Es speichert vorher, damit der Stand von jetzt mitgeht. */
+-	export = AddObject(2, 18, 20, 1, TexteEnglisch ? "      Export" : "    Exportieren",
++	export = AddObject(2, 14, 20, 1, TexteEnglisch ? "      Export" : "    Exportieren",
+ 	                   BigText|Outlined|Exit);
+-	AddObject(2, 19, 20, 1, (char *)HascsVersion(), Centered);
++	AddObject(2, 15, 20, 1, (char *)HascsVersion(), Centered);
+ 	DrawScreen();
+ 	x = HandleScreen();
+ 	SoundAusgabe = GetFlagSelected(sound) != 0;
+ 	Hunger = GetFlagSelected(hunger) != 0;
+-	if ((GetFlagSelected(grafik) != 0) != (NeueGrafik != 0))
+-		GrafikUmschalten();
+-	VollbildSchalten(GetFlagSelected(voll) != 0);
++	(void)grafik; (void)voll;
+ 	if (x == load) {
+ 		char selected[22];
+ 		if (ShowSaveBrowser(FALSE, selected, sizeof selected)

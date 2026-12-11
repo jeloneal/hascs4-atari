@@ -1,0 +1,14 @@
+--- a/engine/Global.c
++++ b/engine/Global.c
+@@ -583,6 +583,11 @@
+ {
+ 	unsigned b = LevelBreite + 1, h = LevelHoehe + 1, kopf = 0, fuss = 0;
+ 	size_t n = (size_t)b * h;
++#ifdef SPARSAM
++	/* Auf dem Atari wie im Original: ein zyklisches Level läuft in der Anzeige immer um. Die Flutung des ganzen Levels kostete drei Viertel jedes Zugs. */
++	NahtOffenX = NahtOffenY = 1;
++	return;
++#endif
+ 	NahtOffenX = NahtOffenY = 0;
+ 	if (!LvlCyclic || Spieler.x >= b || Spieler.y >= h) return;
+ 	if (n > NahtPlatz) {

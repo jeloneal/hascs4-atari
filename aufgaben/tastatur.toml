@@ -1,0 +1,4 @@
+titel = "Eingabe: Tasten des Atari"
+bereich = "eingabe"
+dateien = ["plattform/tastatur.c"]
+zeilen = 80

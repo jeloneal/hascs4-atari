@@ -1,0 +1,15 @@
+# spiel ERITRA
+# Titelmaske: 1 = neues Spiel, Name, dann Charaktermaske und ein paar Schritte
+t 1
+t L
+t E
+t W
+c 13
+c 13
+c 13
+t 6
+t 6
+t 2
+t 2
+t 4
+t 8

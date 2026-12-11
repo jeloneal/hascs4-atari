@@ -1,0 +1,56 @@
+--- a/engine/Sound.c	2026-12-09 14:19:33.845100800 +0100
++++ b/engine/Sound.c	2026-12-09 14:19:33.845175174 +0100
+@@ -6,7 +6,9 @@
+ /* Concat was declared here and never called. Left out rather than kept as a
+    second spelling of the helper with the destination in a different place. */
+ #include <arpa/inet.h> /* byte order htons() ntohs()*/
++#ifndef OHNE_SDL_TON      /* Atari-Port: abgespielt wird in plattform/ton.c (DMA-Ton), hier bleiben nur die Lader */
+ #include <SDL3/SDL.h>
++#endif
+ #include "Sound.h"
+ 
+ #include "System.h"
+@@ -21,7 +23,9 @@
+ static uint16_t *IBuffer;
+ static int DoLoop;
+ 
++#ifndef OHNE_SDL_TON
+ static SDL_AudioStream *audioStream;
++#endif
+ 
+ static int InBuffer(unsigned l, char *p, char *s) {
+     for (unsigned i = 0; i <= HIGH(s); i++) {
+@@ -191,6 +195,7 @@
+     }
+ }
+ 
++#ifndef OHNE_SDL_TON
+ static struct {
+     unsigned char* start;
+     unsigned char* b;
+@@ -337,6 +342,8 @@
+     return got;
+ }
+ 
++#endif
++
+ void PlaySoundN(unsigned n) {
+     SoundType s;
+     if (!SoundAusgabe)
+@@ -353,6 +360,7 @@
+     DoLoop = FALSE;
+ }
+ 
++#ifndef OHNE_SDL_TON
+ void InitSound(void) {
+     SoundOff.Buffer = /*System.*/NULL;
+     DoLoop = FALSE;
+@@ -375,3 +383,8 @@
+         SoundAusgabe = FALSE;
+     }
+ }
++#else
++/* Fuer plattform/ton.c: ob das naechste PlaySound in Schleife laeuft (LoopSoundN), und die STE-Rate (0: 6258, 1: 12517, 2: 25033, 3: 50066 Hz) */
++int SoundSchleife(void) { return DoLoop; }
++unsigned SoundRate(unsigned f) { return GetFreq(f); }
++#endif

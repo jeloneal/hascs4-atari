@@ -1,0 +1,5 @@
+titel = "Anzeige: Rahmen, Namen und Symbolleiste"
+bereich = "anzeige"
+dateien = ["plattform/rahmen.c"]
+nach = ["welt"]
+zeilen = 100

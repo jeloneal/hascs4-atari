@@ -1,0 +1,12 @@
+--- a/engine/compat.h
++++ b/engine/compat.h
+@@ -64,7 +64,9 @@
+    schnitt ActivateGame still ab (Editor-Befund 4, 2026-10-10). Was nicht
+    hineinpasst, wird abgelehnt und gemeldet, nie gekuerzt: ein gekuerzter
+    Pfad nennt ein anderes Verzeichnis. */
++#ifndef PfadLaenge
+ #define PfadLaenge 1024
++#endif
+ /* Was aus einer Pfadglobalen und einem Dateinamen zusammengesetzt wird
+    (MapPath + "MAP.001", PrgPath + "TOMB.SPR"). Ein Dateiname hat hoechstens
+    NAME_MAX = 255 Bytes, also passt es immer -- ein Puffer dieser Groesse

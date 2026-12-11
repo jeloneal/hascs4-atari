@@ -1,0 +1,12 @@
+--- a/engine/Graphics.h
++++ b/engine/Graphics.h
+@@ -337,7 +337,9 @@
+     unsigned w, h;      /* PNG dimensions (e.g. 48x48) */
+ } ColorSpriteEntry;
+ 
++#ifndef MAX_COLOR_SPRITES
+ #define MAX_COLOR_SPRITES 4096
++#endif
+ 
+ extern int HasColorSprites;        /* >0 if any color sprite was loaded */
+ extern unsigned ColorSpriteScale;  /* 1=mono only, 3=48x48 PNGs, etc. */

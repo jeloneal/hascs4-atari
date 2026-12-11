@@ -1,0 +1,36 @@
+diff -ru a/engine/Graphics.c b/engine/Graphics.c
+--- a/engine/Graphics.c	2026-12-09 19:20:58.930109304 +0100
++++ b/engine/Graphics.c	2026-12-09 19:20:58.947231433 +0100
+@@ -278,9 +278,13 @@
+ 	assert(x<RasterBreite && y < RasterHoehe);
+ 	Ziel((int)x, (int)y, (int)x, (int)y);
+ 	JEDE_LEINWAND(L) {
++		uint16_t *w;
+ 		if (!LwKachel(L, (int)x, (int)y)) continue;
+-		for (j = 0; j <= 15; j++)
+-			*LwWort(L, (int)x, (int)(y * 16 + j)) = htons((*ref_Sprite)[j]);
++		/* Die Kachel liegt ganz auf L (LwKachel): eine Adresse, dann
++		   Zeile um Zeile weiter, statt LwWort fuer jede Punktzeile. */
++		w = LwWort(L, (int)x, (int)(y * 16));
++		for (j = 0; j <= 15; j++, w += L->b)
++			*w = htons((*ref_Sprite)[j]);
+ 		RecordTile(L, x, y, ref_Sprite);
+ 	}
+ 	Schmutzig(x, y, x, y);
+@@ -359,10 +363,14 @@
+ 	JEDE_LEINWAND(L) {
+ 		int i = LwZelle(L, (int)x, (int)y);
+ 		if (i < 0) continue;
++		unsigned char *b;
+ 		L->text[i] = cp;
+ 		L->umgedreht[i] = 0;
+-		for (h = 0; h <= 15; h++)
+-			*LwByte(L, (int)x, (int)(y * ZeichenHoehe + h)) = g[h];
++		/* Die Zelle liegt ganz auf L (LwZelle): eine Adresse, dann
++		   Zeile um Zeile weiter. */
++		b = LwByte(L, (int)x, (int)(y * ZeichenHoehe));
++		for (h = 0; h <= 15; h++, b += 2 * L->b)
++			*b = g[h];
+ 		InvalidateTile(L, x / ZeichenJeKachelX, y / ZeichenJeKachelY);
+ 	}
+ 	Schmutzig(x / ZeichenJeKachelX, y / ZeichenJeKachelY,

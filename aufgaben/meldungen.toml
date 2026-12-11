@@ -1,0 +1,5 @@
+titel = "Anzeige: Textfenster mit Meldungen"
+bereich = "anzeige"
+dateien = ["plattform/meldungen.c"]
+nach = ["rahmen"]
+zeilen = 100

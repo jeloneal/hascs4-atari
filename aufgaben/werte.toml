@@ -1,0 +1,5 @@
+titel = "Anzeige: Werte und Ausrüstung"
+bereich = "anzeige"
+dateien = ["plattform/werte.c"]
+nach = ["rahmen"]
+zeilen = 100

@@ -1,0 +1,52 @@
+             HASCS IV - Das Rollenspielentwicklungssystem
+             ============================================
+
+   HASCS IV ist ein Entwicklungssystem für Rollenspiele und zugleich
+   eine Engine, die sämtliche Spiele seiner Vorgänger spielt. Jene
+   liefen ursprünglich auf Atari ST(E), TT und Falcon; HASCS IV ist
+   eine Neufassung auf Grundlage von SDL3.
+
+   Mit HASCS IV können Sie Rollenspiele jeder Art erstellen und sie
+   frei vermarkten.
+
+
+* Kompatibilität
+
+HASCS I, II und III setzten unterschiedliche Dateiformate ein und waren
+untereinander nicht abwärtskompatibel. Überdies verschleierten sie ihre
+Daten, damit nur die Autoren selbst ihre Spiele bearbeiten konnten.
+
+HASCS IV liest sie alle. Die Umwandlung geschieht beim Laden eines
+Spiels: die alten Formate werden in die interne Struktur von HASCS IV
+überführt, die eine Übermenge der drei Vorgängerlogiken ist. Im
+laufenden Spiel wird nicht mehr nach Spielversion unterschieden.
+
+
+* Autoren
+
+HASCS IV wurde von Lew Palm entwickelt.
+
+HASCS I bis III wurden von Alexander Kirchner entwickelt.
+
+Die Portierung auf SDL begannen Lew Palm und Peter Backes im Frühling
+2012.
+
+
+-----
+
+Copyright (C) 2026       Lew Palm            (HASCS IV)
+Copyright (C) 1987-1995  Alexander Kirchner  (HASCS I bis III)
+
+HASCS is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+HASCS is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+Der vollständige Lizenztext liegt in der Datei LICENSE.

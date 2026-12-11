@@ -1,0 +1,5 @@
+titel = "Farbe: Bild schneller umsetzen"
+bereich = "farbe"
+dateien = ["plattform/farbe_anzeige.c"]
+nach = ["farbkachel"]
+zeilen = 250
