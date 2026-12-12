@@ -50,7 +50,7 @@ build/atari/probe.prg: $(O:%=build/atari/%)
 	$(MGCC) $(BIB) $^ -lm -o $@
 # das Programm zum Spielen: wie der Prüfstand, mit hascs4.c statt probe.c, ohne Symbole
 build/atari/hascs4.prg: $(filter-out build/atari/plattform/probe.o,$(O:%=build/atari/%)) build/atari/plattform/hascs4.o
-	$(MGCC) $(BIB) -s $^ -lm -o $@
+	$(MGCC) $(BIB) -s -Wl,--wrap=_unx2dos $^ -lm -o $@
 # Starter mit fester Farbwahl (plattform/starter.S): rufen HASCS4.PRG mit 16 bzw. 256 auf
 build/atari/hascs%.prg: plattform/starter.S
 	@mkdir -p $(@D); $(MGCC) -nostdlib -nostartfiles -s -DFARBEN='"$*"' $< -o $@

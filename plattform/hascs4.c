@@ -26,6 +26,21 @@
 #include <mint/osbind.h>
 #include "eingabe_atari.h"
 static long Takt200(void) { return *(volatile long *)0x4baL; }
+
+/* Jeder Pfad, den die MiNTLib ans GEMDOS gibt (open, stat, opendir ...), geht durch _unx2dos; der Linker leitet ihn
+   hierher (--wrap). Die Engine haengt an Verzeichnisse, die schon ein '/' tragen, an vielen Stellen "/%s" an: aus
+   SPIELE/grab//deutsch wird SPIELE\grab\\deutsch. Hataris GEMDOS-Laufwerk schluckt das, ein echtes TOS-Dateisystem
+   findet nichts (gefunden 2026-12-12 beim Start von Diskette). Doppelte Trenner werden hier zu einem. */
+int __real__unx2dos(const char *unx, char *dos, size_t len);
+int __wrap__unx2dos(const char *unx, char *dos, size_t len)
+{
+	int r = __real__unx2dos(unx, dos, len);
+	char *l = dos, *s = dos;
+	if (r < 0) return r;
+	for (; *l; l++) if (!(*l == '\\' && s > dos && s[-1] == '\\')) *s++ = *l;
+	*s = '\0';
+	return r;
+}
 #endif
 
 int __argc; char **__argv;
