@@ -1,0 +1,36 @@
+diff -ru a/engine/Disk.c b/engine/Disk.c
+--- a/engine/Disk.c	2026-12-18 19:53:40.374044028 +0100
++++ b/engine/Disk.c	2026-12-18 19:53:40.374656052 +0100
+@@ -2267,6 +2267,32 @@
+ 		return;
+ 	}
+ 
++#ifdef SPARSAM
++	{       /* Atari-Port (patches/23): 999 vergebliche Loeschversuche durchsuchen unter
++		   TOS jedes Mal das ganze Verzeichnis. Einmal lesen, welche Nummern es
++		   gibt, dann genau die Namen loeschen, die das Original loescht. */
++		DIR *d = opendir(PlaPath);
++		if (d) {
++			unsigned char da[MaxLevelNummer + 1];
++			struct dirent *e;
++			memset(da, 0, sizeof da);
++			while ((e = readdir(d)) != NULL) {
++				size_t l = strlen(e->d_name);
++				const char *z = e->d_name + l - 3;
++				if (l < 5 || z[-1] != '.') continue;
++				if (z[0] < '0' || z[0] > '9' || z[1] < '0' || z[1] > '9'
++				 || z[2] < '0' || z[2] > '9') continue;
++				da[(z[0] - '0') * 100 + (z[1] - '0') * 10 + z[2] - '0'] = 1;
++			}
++			closedir(d);
++			for (n = 1; n <= MaxLevelNummer; n++)
++				if (da[n]) { MakeLevelName(s, sizeof s, 0, n); remove(s); }
++			SpielstaendeBewahren();
++			FileError = FALSE;
++			return;
++		}
++	}
++#endif
+ 	for (n = 1; n <= 999; n++) {
+ 		MakeLevelName(s, sizeof s, 0, n);
+ 		remove(s);   /* absent is the normal case, not a failure */

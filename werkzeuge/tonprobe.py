@@ -4,6 +4,7 @@ Danach: wie viele hörbare Stellen der Mitschnitt hat und welches Sample des Spi
 import glob, os, re, shutil, signal, subprocess, sys, time, wave, struct
 B = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, B + "/werkzeuge")
 import vergleich
+from hatari_lauf import stirbt_mit
 HAT = os.path.expanduser("~/tools/hatari")
 
 
@@ -15,7 +16,7 @@ def main(skript, maschine="tt", eingaben="60", sekunden="40"):
     env = dict(os.environ, SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy", PATH=f"{HAT}/root/usr/bin:" + os.environ["PATH"], LD_LIBRARY_PATH=f"{os.path.expanduser('~/.local/lib')}:{HAT}/root/usr/lib/x86_64-linux-gnu")
     cmd = ["hatari", "--machine", maschine, "--tos", f"{HAT}/emutos-512k-1.4/etos512de.img", "--memsize", "4", "--fast-boot", "on", "--fast-forward", "off", "--sound", "25033", "--statusbar", "off", "--confirm-quit", "off",
            "--monitor", "vga", "--gemdos-drive", "c", "--harddrive", z, "--cmd-fifo", neben + "/fifo", "--log-level", "warn", "--fpu", "none", "--auto", "C:\\PROBE.PRG"]
-    p = subprocess.Popen(cmd, cwd=neben, env=env, stdout=open(neben + "/log", "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    p = subprocess.Popen(cmd, cwd=neben, env=env, stdout=open(neben + "/log", "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=stirbt_mit())
     def senden(t):
         fd = os.open(neben + "/fifo", os.O_WRONLY); os.write(fd, (t + "\n").encode()); os.close(fd)
     time.sleep(3); senden("hatari-shortcut recsound")

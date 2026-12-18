@@ -1,6 +1,7 @@
 # Aufseher: ~/archaeologie (Adapter c_port). Start siehe NOTES.md
 [projekt]
 name = "hascs4"
+titel = "HASCS IV für TT und Falcon"   # Überschrift im Port-Dashboard
 variante = "port"
 adapter = "c_port"
 checkout = "."

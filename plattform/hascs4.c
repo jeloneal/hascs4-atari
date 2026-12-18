@@ -74,6 +74,13 @@ int main(int argc, char **argv)
 		k[m] = 0;
 		if (!strcmp(k, "16")) BildschirmWahl(16); else if (!strcmp(k, "256")) BildschirmWahl(256); else if (!strcasecmp(k, "SW")) BildschirmWahl(1);
 	}
+#ifdef __MINT__
+	{       /* Beim Start gehaltene Taste: Control 16 Farben, Alternate schwarzweiß. Geht vor Kommandozeile und INF-Dateien. Anders als die Starter ohne Kindprozess,
+		   denn mit NVDI bleibt deren Bild am Falcon grau (18.12.2026). Erst hier gelesen, kurz vor dem Umschalten: so bleibt nach dem Doppelklick Zeit zum Drücken. */
+		long um = Kbshift(-1);
+		if (um & 8) BildschirmWahl(1); else if (um & 4) BildschirmWahl(16);
+	}
+#endif
 	if (!AnzeigeAufSchirm()) { fprintf(stderr, "HASCS IV braucht einen Atari TT oder Falcon\n"); return 1; }
 	AnzeigeLademeldung("HASCS IV", "Spiele werden gesucht ...");
 	if (ScanGames(&Katalog, "SPIELE") <= 0) { AnzeigeLademeldung("Keine Spiele im Ordner SPIELE gefunden.", "Eine Taste beendet."); Cconin(); ProbeEnde(3); }

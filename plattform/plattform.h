@@ -9,6 +9,7 @@ void ZustandSchreiben(const char *anlass);
 void ProbeEnde(int ergebnis);
 void ProfilStart(void);                   /* Profiler (nur Atari, nur mit PROFIL.INF) */
 void ProfilAn(int an);
+extern int ProfilAb;
 void ProfilEnde(void);
 extern int EingabeProtokoll;              /* Handbetrieb: jede Eingabe nach TASTEN.TXT */
 #endif

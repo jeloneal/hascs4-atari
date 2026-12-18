@@ -13,7 +13,7 @@ endif
 # Logik und Fensterleinwand aus HASCS IV; Anzeige, SceneRender, System, Font, Satz, Spielwahl, Karte, Puppet, Sound und Flaechen ersetzt plattform/
 ENGINE = Charakter Charset Dialog DialogIR Disk DiskV1 Game GameScanner Global Magic Monster MonsterWerte Native Output Rucksack RulesDialog Screen Spieler Start V2Dialog Weg \
 	GameMenu Version Layout Formular Zeilensatz Graphics Image Austausch Sound
-EIGEN = system_kern ersatz eingabe_skript zustand profil welt rahmen werte meldungen fenster spielwahl tastatur zeiger farbkachel farbzeiger farbe_anzeige ton eingabe_atari austausch_hinweis anzeige bildschirm probe
+EIGEN = system_kern ersatz eingabe_skript zustand profil sicht welt rahmen werte meldungen fenster spielwahl tastatur zeiger farbkachel farbzeiger farbe_anzeige ton eingabe_atari austausch_hinweis anzeige bildschirm probe
 DRITTE = third_party/cjson/cJSON third_party/miniz/miniz
 C_ALLE = -std=gnu99 -DOHNE_SDL_TON -DDIALOG_HISTORY_MAX=200 -funsigned-char -fno-common -DOHNE_PNG -DMINIZ_NO_STDIO -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -Iplattform/inc -Iplattform -Ibuild/engine -Ibuild/engine/third_party
 # SPARSAM: Effekte weglassen, die der Atari nicht zeigt (patches 09, 10). `make VOLL=1 pc` baut zum Vergleich die volle Fassung.
@@ -79,6 +79,14 @@ $(TEILE:%=build/atari/test_%.prg): build/atari/test_%.prg: plattform/%.c tests/%
 	$(MGCC) $(C_ATARI) $(EXTRA_$*) -D_GNU_SOURCE -Itests -c tests/$*_test.c -o build/atari/test_$*.o
 	$(MGCC) $(C_ATARI) $(EXTRA_$*) -D_GNU_SOURCE -c plattform/$*.c -o build/atari/teil_$*.o
 	$(MGCC) $(BIB) build/atari/test_$*.o build/atari/teil_$*.o $(filter-out build/atari/plattform/$*.o $(OHNE_$*:%=build/atari/%.o),$(AT:%=build/atari/%)) -lm -o $@
+# Aufgabe sicht (werkzeuge/pruefe.py sicht): Prüfstand mit plattform/sicht.c unter AddressSanitizer/UBSan und mit der Vergleichsfassung tests/sicht_ref.c
+OS = $(filter-out plattform/sicht.o,$(O))
+build/pc/probe_san: plattform/sicht.c $(OS:%=build/pc/%)
+	gcc $(C_PC) -D_GNU_SOURCE -Wall -fsanitize=address,undefined -fno-sanitize-recover=undefined -c plattform/sicht.c -o build/pc/sicht_san.o
+	gcc -fsanitize=address,undefined build/pc/sicht_san.o $(OS:%=build/pc/%) -lm -o $@
+build/pc/probe_ref: tests/sicht_ref.c $(OS:%=build/pc/%)
+	gcc $(C_PC) -D_GNU_SOURCE -c tests/sicht_ref.c -o build/pc/sicht_ref.o
+	gcc build/pc/sicht_ref.o $(OS:%=build/pc/%) -lm -o $@
 # vom Aufseher vor jeder Sitzung im frischen Arbeitsordner aufgerufen: Baut der Ausgangsstand?
 vorpruefung: pc atari
 profil: atari

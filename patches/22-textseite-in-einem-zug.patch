@@ -1,0 +1,162 @@
+diff -ru a/engine/Dialog.c b/engine/Dialog.c
+--- a/engine/Dialog.c	2026-12-18 19:50:14.117078216 +0100
++++ b/engine/Dialog.c	2026-12-18 19:50:14.118479605 +0100
+@@ -1266,6 +1266,27 @@
+ 	OpenWindow = 0;
+ }
+ 
++#ifdef SPARSAM
++/* Patch 22, wie V2Nachholen: Zeilen, die unten in ein volles Fenster kommen,
++   sammeln und das Fenster nur einmal verschieben, bevor es jemand sieht. */
++static String80Type OffenText[MaxZeilen + 1];
++static unsigned Offen;
++
++static void Nachholen(void)
++{
++	unsigned i, n = Offen;
++	if (n == 0) return;
++	Offen = 0;
++	if (n < h)
++		Copy(3, fx * 16, (fy + n) * 16, fw * 16, (fh - n) * 16, fx * 16, fy * 16);
++	FillRectangle(fx, fy + fh - n, fx + fw - 1, fy + fh - 1, &SystemSprite[0]);
++	for (i = 0; i < n; i++)
++		PrintAt(x, y + h - n + i, OffenText[i]);
++}
++#else
++#define Nachholen() ((void)0)
++#endif
++
+ static void Ausgabe(char *s)
+ {
+ 	unsigned i;
+@@ -1275,6 +1296,7 @@
+ 	if (ZeilenAus == h) {
+ 		unsigned max_pos = DialogHistoryCount > (unsigned)h
+ 			? DialogHistoryCount - h : 0;
++		Nachholen();
+ 		int r = DialogViewport(fx - 1, fy - 1, fx + fw,
+ 				       x, h, max_pos, DV_MODE_SEITE);
+ 		ZeilenAus = r == 1 ? h - 1 : 0;
+@@ -1283,6 +1305,19 @@
+ 	if (ZeilenPos < h)
+ 		ZeilenPos++;
+ 	else {
++#ifdef SPARSAM
++		if (s[0] != '#' && Utf8Length(s) <= 2 * (unsigned)fw && x == 2 * fx) {
++			for (i = 2; i <= ZeilenPos; i++)
++				Assign(DialogText[i-1], DialogText[i]);
++			if (Offen == h) Nachholen();
++			Assign(OffenText[Offen], s);
++			Offen++;
++			DialogHistoryPush(s);
++			Assign(DialogText[ZeilenPos], s);
++			return;
++		}
++		Nachholen();
++#endif
+ 		ScrollUp(fx, fy, fw, fh);
+ 		for (i = 2 ; i <= ZeilenPos; i++)
+ 			Assign(DialogText[i-1], DialogText[i]);
+@@ -1923,6 +1958,7 @@
+    screen underneath, and the map if something moved it. */
+ static void DialogEpilogue(void)
+ {
++	Nachholen();
+ 	if (!OpenWindow) {
+ 		if (ZeilenAus > 0 && !DialogAbbruch) {
+ 			unsigned max_pos = DialogHistoryCount > (unsigned)h
+@@ -1948,6 +1984,7 @@
+ 	String80Type s;
+ 
+ 	token = GetToken(&p, &cmd, s);
++	if (token != AusgabeToken || DebugLevel != 0) Nachholen();      /* jeder Befehl sieht das Fenster, wie es ist */
+ 	if (DebugLevel != 0) {
+ 		switch (token) {
+ 		case VariableToken: Assign(s, Variable[cmd].name); break;
+diff -ru a/engine/V2Dialog.c b/engine/V2Dialog.c
+--- a/engine/V2Dialog.c	2026-12-18 19:50:14.116971079 +0100
++++ b/engine/V2Dialog.c	2026-12-18 19:50:14.117792166 +0100
+@@ -563,6 +563,32 @@
+ 
+ static void V2ZeileGezaehlt(void);
+ 
++#ifdef SPARSAM
++/* Patch 22: Textzeilen sammeln und das Fenster erst verschieben, wenn es
++   jemand sieht. Das Original schiebt fuer jede Zeile das ganze Fenster um
++   eine Zeile hoch, bei einer vollen Seite 17-mal, und gezeigt wird nur das
++   letzte Bild. Das Ergebnis ist Punkt fuer Punkt dasselbe. */
++#define V2OffenMax 17     /* so hoch wird das Fenster hoechstens (V2OpenDisplay) */
++static char V2OffenText[V2OffenMax][61 * Utf8ProZeichen + 1];
++static unsigned V2Offen;
++
++static void V2Nachholen(void)
++{
++	unsigned i, n = V2Offen, erste;
++	if (n == 0) return;
++	V2Offen = 0;
++	erste = V2yOff - n + 1;
++	if (n < V2Zeilen)
++		Copy(3, V2x1, V2y1 + 16 * n, V2xl, 16 * (V2Zeilen - n), V2x1, V2y1);
++	FillRectangle(V2RahmenX + 1, erste, V2RahmenX + (V2Spalten - 1) / 2 + 1,
++	              V2yOff, &SystemSprite[0]);
++	for (i = 0; i < n; i++)
++		PrintAt(V2xOff, erste + i, V2OffenText[i]);
++}
++#else
++#define V2Nachholen() ((void)0)
++#endif
++
+ static void V2PrintString(V2DialogLine *lines, int count, const char *s)
+ {
+ 	if (s[0] == '-') return;
+@@ -578,6 +604,18 @@
+ 	if (V2Display)
+ 		V2OpenDisplay(lines, count);
+ 
++#ifdef SPARSAM
++	/* Zu breite Zeilen und Textnummern gehen den alten Weg: was rechts
++	   uebersteht, wandert beim Verschieben nicht mit. */
++	if (buf[0] != '#' && Utf8Length(buf) <= V2Spalten) {
++		if (V2Offen == V2Zeilen) V2Nachholen();
++		memcpy(V2OffenText[V2Offen++], buf, sizeof buf);
++		DialogHistoryPush(buf);
++		V2ZeileGezaehlt();
++		return;
++	}
++	V2Nachholen();
++#endif
+ 	if (V2yl > 0)
+ 		Copy(3, V2x1, V2y1 + 16, V2xl, V2yl, V2x1, V2y1);
+ 
+@@ -596,6 +634,7 @@
+ 	if (V2Counter == V2LinesMax) {
+ 		unsigned max_pos = DialogHistoryCount > V2LinesMax
+ 			? DialogHistoryCount - V2LinesMax : 0;
++		V2Nachholen();
+ 		int r = DialogViewport(V2RahmenX, V2RahmenY,
+ 		               V2RahmenX + (V2Spalten - 1) / 2 + 2,
+ 		               V2xOff, V2LinesMax, max_pos, DV_MODE_SEITE);
+@@ -613,6 +652,7 @@
+ {
+ 	unsigned i;
+ 
++	V2Nachholen();
+ 	if (V2Display)
+ 		V2OpenDisplay(lines, count);
+ 
+@@ -683,6 +723,7 @@
+ 	GegenstandTyp r;
+ 	BITSET h;
+ 
++	if (line->Aktion != 0) V2Nachholen();
+ 	switch (line->Aktion) {
+ 	case 0: /* no action */
+ 		break;
+@@ -1307,6 +1348,7 @@
+    experience the run handed out. */
+ static void V2DialogEpilogue(void)
+ {
++	V2Nachholen();
+ 	/* Nur, wenn das Fenster noch offen ist: hat der Dialog es selbst
+ 	   geschlossen (Aktion 45), gibt es keine Seite mehr, in die die
+ 	   letzte gehoerte. Sie landete sonst mitten in der Welt (DIM). */

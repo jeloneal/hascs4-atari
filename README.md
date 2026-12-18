@@ -4,7 +4,7 @@ Portierung von **HASCS IV** auf echte Atari-Rechner: TT und Falcon, 68030, 4 MB,
 in Farbe auf dem TT mit 16 und auf dem Falcon mit 256 Farben, mit Ton über den DMA-Ton.
 
 **Stand: in Arbeit.** Die Spiellogik läuft im Emulator Hatari auf TT und Falcon Zug für Zug gleich wie auf dem PC.
-Ein Test auf echter Hardware steht noch aus.
+Auf einem echten Falcon läuft das Spiel mit Farbe und Ton (erster Test Dezember 2026), der Test auf einem echten TT steht noch aus.
 
 ## Herkunft und Lizenz
 

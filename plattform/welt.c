@@ -23,8 +23,9 @@ static const uint16_t *__attribute__((always_inline)) BildDerNummer(unsigned n)
 
 void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 {
-	unsigned x, y, schritt, zl = z->zeile;
+	unsigned x, y, schritt, zl = z->zeile, span = SichtLichtSpan;
 	unsigned char *p;
+	const unsigned char *uf = SichtUmgedrehtFeld();
 
 	if (alles) memset(gezielt, 0, sizeof gezielt);   /* jede Kachel ist wieder faellig */
 
@@ -34,6 +35,8 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 		unsigned *gem = gemerkt[x];
 		unsigned char *gez = gezielt[x];
 		int drin = frei != NULL && x + 1 >= frei->x1 && x + 1 <= frei->x2;
+		const unsigned char *us = uf && x < span ? uf + (size_t)x * span : NULL;
+		unsigned un = us ? (span < 23 ? span : 23) : 0;
 
 		p = z->basis + schritt + (x + 1) * 2;
 		if (alles) {
@@ -42,7 +45,7 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 			/* Alles ist faellig: kein Vergleich, nur zeichnen. */
 			for (y = 0; y < 23; y++, p += schritt) {
 				unsigned n = spalte[y];
-				int inv = SichtUmgedrehtAm(x, y);
+				int inv = y < un && us[y] != 0;
 
 				if (drin && y + 1 >= frei->y1 && y + 1 <= frei->y2)
 					continue;
@@ -54,7 +57,7 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 			unsigned long m = 0;     /* gezeichnete Kacheln dieser Spalte als Bits, Marken erst nach der Schleife (dort kosten sie nichts) */
 			for (y = 0; y < 23; y++, p += schritt) {
 				unsigned n = spalte[y];
-				int inv = SichtUmgedrehtAm(x, y);
+				int inv = y < un && us[y] != 0;
 
 				if (n == gem[y] && gez[y] == (unsigned)(inv + 1))
 					continue;                         /* unveraendert: nicht anfassen */

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """disketten_probe.py – startet HASCS4.PRG in Hatari (Falcon, VGA, 4 MB, EmuTOS) direkt von build/disketten/HASCS4_1.ST in Laufwerk A:
-und macht nach einigen Sekunden ein Bildschirmfoto (Spielauswahl); PROBE_RETURN=n drueckt danach n-mal Return, je mit Foto. Aufruf: werkzeuge/disketten_probe.py [sekunden] [falcon|tt]"""
+und macht nach einigen Sekunden ein Bildschirmfoto (Spielauswahl); PROBE_RUNTER=n drueckt danach n-mal Pfeil runter, PROBE_RETURN=n n-mal Return, je mit Foto. Aufruf: werkzeuge/disketten_probe.py [sekunden] [falcon|tt]"""
 import os, signal, subprocess, sys, time, shutil
 B = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hatari_lauf import stirbt_mit
 HAT = os.path.expanduser("~/tools/hatari")
 warte = float(sys.argv[1]) if len(sys.argv) > 1 else 25
 maschine = sys.argv[2] if len(sys.argv) > 2 else "falcon"
@@ -18,7 +20,7 @@ if os.environ.get("PROBE_HD"):  # PROBE_HD=1: statt Diskette build/hascs4-test a
     i = cmd.index("--disk-a"); cmd[i:i+2] = ["--gemdos-drive", "c", "--harddrive", hd]; cmd[-1] = "C:\\HASCS4\\HASCS4.PRG"
 if os.environ.get("PROBE_TRACE"): cmd[-2:-2] = ["--trace", os.environ["PROBE_TRACE"]]  # z. B. PROBE_TRACE=gemdos
 env = dict(os.environ, SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy", PATH=f"{HAT}/root/usr/bin:" + os.environ["PATH"], LD_LIBRARY_PATH=f"{os.path.expanduser('~/.local/lib')}:{HAT}/root/usr/lib/x86_64-linux-gnu")
-p = subprocess.Popen(cmd, env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+p = subprocess.Popen(cmd, env=env, start_new_session=True, preexec_fn=stirbt_mit(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 for _ in range(100):
     if os.path.exists(fifo): break
     time.sleep(0.1)
@@ -26,6 +28,8 @@ time.sleep(warte)
 def senden(t):
     with open(fifo, "w") as f: f.write(t + "\n")
 senden("hatari-shortcut screenshot"); time.sleep(2)
+for _ in range(int(os.environ.get("PROBE_RUNTER", "0"))):  # PROBE_RUNTER=n: vorher n-mal Pfeil runter (anderes Spiel in der Auswahl)
+    senden("hatari-event keypress 80"); time.sleep(1)
 for _ in range(int(os.environ.get("PROBE_RETURN", "0"))):  # PROBE_RETURN=n: n-mal Return (Spiel waehlen, Titel weiter), je mit Foto
     senden("hatari-event keypress 28")
     for _ in range(int(warte // 5)): time.sleep(5); senden("hatari-shortcut screenshot")  # alle 5 s ein Foto, damit Meldungen nicht entgehen

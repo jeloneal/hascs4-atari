@@ -1,0 +1,4 @@
+titel = "Sicht: Strahlen und Sichtkacheln je Schritt"
+bereich = "logik"
+dateien = ["plattform/sicht.c"]
+zeilen = 150

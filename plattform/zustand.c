@@ -59,6 +59,7 @@ void ZustandSchreiben(const char *anlass)
 	fprintf(Aus, "\n");
 	if (Level) for (x = 0; x < LevelBreite && x < CapBreite; x++) for (y = 0; y < LevelHoehe && y < CapHoehe; y++) h = Summe(Summe(h, Level[x][y].Feld), Level[x][y].Spezial);
 	if (SichtBereich) for (x = 0; x <= MaxSichtmal2; x++) for (y = 0; y <= MaxSichtmal2; y++) s = Summe(Summe(s, SichtBereich[x][y].Feld), SichtBereich[x][y].Spezial);
+	if (OldScreen) for (x = 0; x <= MaxSichtmal2; x++) for (y = 0; y <= MaxSichtmal2; y++) s = Summe(s, OldScreen[x][y]);      /* das Bild jeder Sichtkachel (seit 16.12.2026, Aufgabe sicht) */
 	for (i = 1; i <= AnzahlMonster; i++) m = Summe(Summe(Summe(Summe(Summe(m, Monster[i].x), Monster[i].y), Monster[i].Typ), Monster[i].Status), Monster[i].TP);
 	fprintf(Aus, "Level '%s' %ux%u %08lx Sicht %u %08lx Monster %u %08lx Gegenstaende %u Parameter %u\n", LevelName, LevelBreite, LevelHoehe, h, MaxSichtweite, s, AnzahlMonster, m, AnzahlGegen, AnzahlParameter);
 	for (i = 0; i < 8; i++) { MeldungsZeile(i, t, sizeof t); if (t[0]) fprintf(Aus, "Meldung %u '%s'\n", i, t); }
@@ -71,5 +72,5 @@ void ZustandSchreiben(const char *anlass)
 	TonZustand(t, sizeof t); fprintf(Aus, "%s\n", t);
 	fflush(Aus);
 	TaktSchreiben(anlass, 1);
-	if (++zustaende > 8) ProfilAn(1);             /* ab dem Spielbeginn, wie messen.py */
+	if (++zustaende > ProfilAb) ProfilAn(1);             /* ab dem Spielbeginn, wie messen.py */
 }

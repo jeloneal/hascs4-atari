@@ -34,9 +34,39 @@ static const char *Ausgabe;
 static long FreiStart;
 #endif
 
+#ifdef __MINT__
+static long Hz200(void) { return *(volatile long *)0x4baL; }
+#endif
+/* Mit SICHTZEIT.INF am Ende des Skripts (Aufgabe sicht, 16.12.2026): der Held geht 480 Schritte im Kreis um sein Feld (MakeSichtBereich wie
+   bei einem Zug), danach Prüfsumme von Sichtbereich, Bildnummern und Level in SICHTZEIT.TXT; auf dem Atari auch die Zeit je Schritt. */
+static void SichtZeit(void)
+{
+	static const int d[8][2] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 0, 0 } };
+	unsigned x0 = Spieler.x, y0 = Spieler.y, i, x, y; unsigned long s = 2166136261UL; FILE *f;
+	long t = 0;
+	if (!(f = fopen("SICHTZEIT.INF", "r")) || !Level || !SichtBereich) { if (f) fclose(f); return; }
+	fclose(f);
+#ifdef __MINT__
+	t = Supexec(Hz200);
+#endif
+	for (i = 0; i < 480; i++) {
+		int nx = (int)x0 + d[i & 7][0], ny = (int)y0 + d[i & 7][1];
+		if (nx >= 0 && nx <= (int)LevelBreite) Spieler.x = (unsigned)nx;
+		if (ny >= 0 && ny <= (int)LevelHoehe) Spieler.y = (unsigned)ny;
+		MakeSichtBereich(FALSE);
+	}
+#ifdef __MINT__
+	t = Supexec(Hz200) - t;
+#endif
+	for (x = 0; x <= MaxSichtmal2; x++) for (y = 0; y <= MaxSichtmal2; y++) s = ((((s ^ SichtBereich[x][y].Feld) * 16777619UL ^ SichtBereich[x][y].Spezial) * 16777619UL ^ OldScreen[x][y]) * 16777619UL) & 0xFFFFFFFFUL;
+	for (x = 0; x < LevelBreite && x < CapBreite; x++) for (y = 0; y < LevelHoehe && y < CapHoehe; y++) s = ((s ^ Level[x][y].Spezial) * 16777619UL) & 0xFFFFFFFFUL;
+	if ((f = fopen("SICHTZEIT.TXT", "w"))) { fprintf(f, "Pruefsumme %08lx\n", s); if (t) fprintf(f, "ZEIT schritt: %ld us\n", t * 5000 / 480); fclose(f); }
+}
+
 void ProbeEnde(int ergebnis)
 {
 	FILE *f;
+	if (!ergebnis) SichtZeit();
 	ProfilEnde();
 #ifdef __MINT__
 	AtariEingabeEnde();

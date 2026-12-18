@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "plattform.h"
+int ProfilAb = 8;      /* gezählt wird nach so vielen Zuständen; eine Zahl in PROFIL.INF ändert es (Vorspann messen) */
 #ifdef __MINT__
 #include <mint/osbind.h>
 #include <mint/basepage.h>
@@ -24,6 +25,7 @@ void ProfilStart(void)
 {
 	FILE *f = fopen("PROFIL.INF", "r");
 	if (!f) return;
+	if (fscanf(f, "%d", &ProfilAb) != 1) ProfilAb = 8;
 	fclose(f);
 	ProfBasis = (unsigned long)_base->p_tbase; ProfLaenge = (unsigned long)_base->p_tlen;
 	ProfFeld = calloc(ProfLaenge / 8 + 1, 2);

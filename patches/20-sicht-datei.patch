@@ -1,0 +1,156 @@
+diff -ru a/engine/Game.c b/engine/Game.c
+--- a/engine/Game.c	2026-12-16 11:18:17.852280548 +0100
++++ b/engine/Game.c	2026-12-16 11:19:16.329261785 +0100
+@@ -143,17 +143,8 @@
+ static void CopySichtBereich(void)
+ {
+ #ifdef SPARSAM
+-	/* Die Level-Koordinaten je Spalte und Zeile einmal statt fuer jede
+-	   Kachel (Patch 17). */
+-	unsigned m = MaxSichtmal2 + 1, lx[m], ly[m], x, y;
+-	SichtAchsen(lx, ly);
+-	for (x = 0; x < m; x++) {
+-		LevelTyp *z = SichtBereich[x], *q;
+-		for (y = 0; y < m; y++) {
+-			q = &Level[lx[x]][ly[y]];
+-			z[y] = *q;
+-		}
+-	}
++	/* plattform/sicht.c (Patch 20) */
++	SichtKopieren();
+ #else
+ 	unsigned x, y, xl, yl;
+ 	for (x = 0; x <= MaxSichtmal2; x++)
+@@ -347,23 +338,8 @@
+    Lichtfeld (SichtLicht gibt es unter SPARSAM nicht). */
+ static void StrahlenGehen(void)
+ {
+-	unsigned r, k = 0, ende;
+-	int licht = (SLicht & ~Spieler.Status) != 0, weite = (int)Weite;
+-	for (r = 0; r < 4 * AnzahlSteigungen; r++, k = ende) {
+-		int ct = 1;
+-		ende = StrahlEnde[r];
+-		for (; k < ende; k++, ct++) {
+-			LevelTyp *f = &SichtBereich[StrahlFeld[k][0]][StrahlFeld[k][1]];
+-			if (LevelSpieler & ~f->Spezial) {
+-				f->Spezial |= LevelSpieler;
+-				if (ct <= weite
+-				 || (LevelSichtbar & f->Spezial && licht))
+-					f->Spezial |= LevelBekannt;
+-			}
+-			if (FeldDurchsichtig & ~Felder[f->Feld].Spezial)
+-				break;
+-		}
+-	}
++	/* plattform/sicht.c (Patch 20) */
++	SichtStrahlen((const unsigned char (*)[2])StrahlFeld, StrahlEnde, 4 * AnzahlSteigungen, Weite);
+ }
+ #endif
+ 
+diff -ru a/engine/Global.c b/engine/Global.c
+--- a/engine/Global.c	2026-12-16 11:18:17.852341686 +0100
++++ b/engine/Global.c	2026-12-16 11:19:16.329401595 +0100
+@@ -834,81 +834,12 @@
+ }
+ 
+ #ifdef SPARSAM
+-/* Die Level-Koordinaten jeder Sichtspalte und -zeile (lx, ly, je
+-   MaxSichtmal2 + 1): SichtLevelUmrechnung rechnet x und y getrennt. */
+-void SichtAchsen(unsigned *lx, unsigned *ly)
++/* SichtAchsen, SichtKopieren, SichtStrahlen und SichtAllesSetzen stehen in
++   plattform/sicht.c (Patch 20). Von dort aus: eine Kachel ist nicht mehr
++   umgedreht (wie UmgedrehtLoeschen). */
++void SichtUmgedrehtWeg(unsigned vx, unsigned vy)
+ {
+-	unsigned k;
+-	for (k = 0; k <= MaxSichtmal2; k++)
+-		SichtLevelUmrechnung(k, k, &lx[k], &ly[k]);
+-}
+-
+-/* SetNewSprite fuer den ganzen Sichtbereich, wie PrintSichtBereich es
+-   Kachel fuer Kachel tat, aber ohne SceneCels: Der Atari zeichnet nur
+-   die Mono-Ebene, und die kennt zwei Zustaende -- sichtbar mit dem
+-   obersten Bild, sonst die Unbekannt-Kachel 513. Wiederholung und Rand
+-   (SichtWiederholung, SceneTileInWorld) haengen je nur von der Spalte
+-   oder nur von der Zeile ab und werden einmal je Achse gerechnet. Die
+-   Kachel des Spielers geht wie bisher durch SetNewSprite. Auf dem PC
+-   wird jede Kachel gegen SceneCels nachgeprueft. */
+-void SichtAllesSetzen(void)
+-{
+-	unsigned m = MaxSichtmal2 + 1, r = MaxSichtweite, x, y, k;
+-	unsigned lx[m], ly[m];
+-	unsigned char fx[m], fy[m];          /* Bit 0: Wiederholung, Bit 1: im Level */
+-	int w = (int)LevelBreite + 1, h = (int)LevelHoehe + 1;
+-	int ox = LvlCyclic && NahtOffenX, oy = LvlCyclic && NahtOffenY;
+-
+-	SichtAchsen(lx, ly);
+-	for (k = 0; k < m; k++) {
+-		int d = (int)k - (int)r;
+-		int wx = (int)Spieler.x + d, wy = (int)Spieler.y + d;
+-		fx[k] = (ox && (d < -((w - 1) / 2) || d > w / 2))
+-		      | (ox || (wx >= 0 && wx <= (int)LevelBreite)) << 1;
+-		fy[k] = (oy && (d < -((h - 1) / 2) || d > h / 2))
+-		      | (oy || (wy >= 0 && wy <= (int)LevelHoehe)) << 1;
+-	}
+-	for (x = 0; x < m; x++) {
+-		LevelTyp *spalte = SichtBereich[x];
+-		unsigned *alt = OldScreen[x];
+-		for (y = 0; y < m; y++) {
+-			unsigned nr = 513, f = fx[x] | (fy[y] << 2);
+-			if (x == r && y == r) {
+-				SetNewSprite(x, y);
+-				continue;
+-			}
+-			/* nicht Wiederholung (Bits 0, 2), im Level (Bits 1, 3) */
+-			if ((f & 0xF) == 0xA && (LevelBekannt & spalte[y].Spezial)) {
+-				unsigned xl = lx[x], yl = ly[y], mo;
+-				BITSET s = spalte[y].Spezial;
+-				nr = spalte[y].Feld;
+-				if (LevelGegenstand & s)
+-					nr = GegenSpriteNummer(&Gegenstand[FindGegenstand(xl, yl)]);
+-				if ((LevelMonster & s) && (mo = FindMonster(xl, yl))
+-				 && MonsterUnsichtbar & ~Monster[mo].Spezial)
+-					nr = 256 + Monster[mo].Typ;
+-				if (InWorld(xl, yl))
+-					Level[xl][yl].Spezial |= LevelKarte;
+-			}
+-#ifndef __MINT__
+-			{
+-				unsigned c[MaxSceneCels], n;
+-				unsigned char z;
+-				n = SceneCels(x, y, c, MaxSceneCels, &z);
+-				if (((z == SichtSichtbar && n) ? c[n - 1] : 513) != nr) {
+-					fprintf(stderr, "SichtAllesSetzen: %u,%u gibt %u statt %u\n", x, y, nr,
+-					        (z == SichtSichtbar && n) ? c[n - 1] : 513);
+-					abort();
+-				}
+-			}
+-#endif
+-			if (nr != alt[y]) {
+-				UmgedrehtLoeschen(x, y);
+-				alt[y] = nr;
+-				BildGeaendert();
+-			}
+-		}
+-	}
++	UmgedrehtLoeschen(vx, vy);
+ }
+ #endif
+ 
+diff -ru a/engine/Global.h b/engine/Global.h
+--- a/engine/Global.h	2026-12-16 11:18:17.849843055 +0100
++++ b/engine/Global.h	2026-12-16 11:19:16.329488854 +0100
+@@ -1150,8 +1150,13 @@
+ 
+ void SetNewSprite(unsigned x, unsigned y);
+ #ifdef SPARSAM
++/* plattform/sicht.c (Patch 20): Sichtbereich kopieren, Strahlen abgehen,
++   alle Sichtkacheln setzen -- in dieser Reihenfolge je MakeSichtBereich */
++void SichtKopieren(void);
++void SichtStrahlen(const unsigned char (*feld)[2], const unsigned *ende, unsigned strahlen, unsigned weite);
+ void SichtAllesSetzen(void);
+ void SichtAchsen(unsigned *lx, unsigned *ly);
++void SichtUmgedrehtWeg(unsigned vx, unsigned vy);
+ #endif
+ void SetOldSprite(unsigned x, unsigned y);
+ /* Eine Kachel kurz umdrehen und danach der Farbebene zurueckgeben --

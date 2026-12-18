@@ -1,0 +1,27 @@
+--- a/engine/Global.c	2026-12-16 15:46:42.677905080 +0100
++++ b/engine/Global.c	2026-12-16 15:46:42.679023109 +0100
+@@ -484,6 +484,14 @@
+ 	return u && *u;
+ }
+ 
++/* Das ganze Feld auf einmal, fuer plattform/welt.c (Patch 21): Kachel vx, vy
++   steht an [vx * SichtLichtSpan + vy], ungleich 0 heisst umgedreht; NULL, wenn
++   es (noch) keins gibt. Gilt bis zum naechsten Anlegen des Sichtbereichs. */
++const unsigned char *SichtUmgedrehtFeld(void)
++{
++	return SichtUmgedreht;
++}
++
+ static void UmgedrehtLoeschen(unsigned vx, unsigned vy)
+ {
+ 	unsigned char *u = Umgedreht(vx, vy);
+--- a/engine/Global.h	2026-12-16 15:46:42.678007778 +0100
++++ b/engine/Global.h	2026-12-16 15:46:42.679163671 +0100
+@@ -782,6 +782,7 @@
+  * waermer, und dunkler wird er nie. */
+ #define Grundhelligkeit 217
+ extern unsigned SichtLichtSpan;
++const unsigned char *SichtUmgedrehtFeld(void);   /* Patch 21: [vx * SichtLichtSpan + vy], NULL ohne Sichtbereich */
+ unsigned char SichtHelligkeit(unsigned x, unsigned y);
+ 
+ /* Wie nah eine Kachel an einer vom Autor gesetzten Lichtquelle liegt

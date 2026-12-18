@@ -1,0 +1,11 @@
+diff -ru a/engine/Start.c b/engine/Start.c
+--- a/engine/Start.c	2026-12-18 20:34:02.781874319 +0100
++++ b/engine/Start.c	2026-12-18 20:34:02.782166083 +0100
+@@ -452,6 +452,7 @@
+ 	OutputMittig("HASCS IV \xc2\xa9 2026 Lew Palm");
+ 	OutputMittig("C-Portierung \xc2\xa9 2012 Peter Backes, Lew Palm");
+ 	OutputMittig("HASCS I-III \xc2\xa9 1987-1995 Alexander Kirchner");
++	OutputMittig("HASCS IV TT/Falcon \xc2\xa9 2026 Alexander Jelonek");      /* Atari-Port (patches/24) */
+ 	if (SpielstaendeFluechtig) {
+ 		OutputText("");
+ 		OutputMittig("Dieser Browser gibt der Seite keinen Speicher:");

@@ -15,8 +15,9 @@ def symbole(prg):
 def main(skript, maschine="falcon", n=22):
     n = int(n)
     sk = f"{B}/tests/{skript}.skr"; spiel = re.match(r"# spiel (\S+)", open(sk).readline())[1]; z = f"{B}/build/lauf/profil-{skript}-{maschine}"; vergleich.ordner(z, spiel); shutil.copy(sk, z + "/TEST.SKR")
-    open(z + "/PROBE.INF", "w").write(f"SPIELE\n{spiel}\nTEST.SKR\nATARI.TXT\n"); open(z + "/PROFIL.INF", "w").write("an\n")
+    open(z + "/PROBE.INF", "w").write(f"SPIELE\n{spiel}\nTEST.SKR\nATARI.TXT\n"); open(z + "/PROFIL.INF", "w").write(os.environ.get("PROFIL_AB", "8") + "\n")  # PROFIL_AB=n: erst nach n Zuständen zählen (7 = ab der letzten Eingabe vor dem ersten Text)
     if os.environ.get("PROFIL_BILD"): open(z + "/BILD.INF", "w").write("an\n")  # Bild an: Anzeige auf dem Schirm (Farbe, wenn der Monitor sie kann)
+    if os.environ.get("PROFIL_SICHT"): open(z + "/SICHTZEIT.INF", "w").write("an\n")  # 480 Schritte im Kreis am Ende (Aufgabe sicht)
     if os.environ.get("PROFIL_SCHWARZ"): open(z + "/SCHWARZ.INF", "w").write("ja\n")
     ok, dauer, _ = lauf(B + "/build/atari/probe.prg", z, maschine, 4, 240)
     if not ok: sys.exit("Programm kam nicht zum Ende")

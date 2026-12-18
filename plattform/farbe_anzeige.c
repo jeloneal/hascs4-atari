@@ -15,7 +15,7 @@
 #include "Anzeige.h"
 #include "third_party/miniz/miniz.h"
 
-typedef struct { uint32_t hash; int durch; uint16_t *planar; uint16_t maske[16]; } FarbEintrag;      /* planar: 16 * ebenen Worte */
+typedef struct { uint32_t hash; int durch; uint16_t *planar; uint32_t maske[16]; } FarbEintrag;      /* planar: 16 * ebenen Worte; maske: je Maske wortweise verdoppelt (m * 0x10001), für die 32-Bit-Rechnung in MischZeichnen */
 
 /* Die 32 Bytes einer Kachel als 16 Big-Endian-Worte (die Byteschrift des Bildes selbst, über die FARBE.DAT hascht).
    Auf dem Atari (großer Rechner) liefert ein Wortladen genau diesen Wert, auf dem kleinendischen PC werden die
@@ -38,17 +38,22 @@ typedef uint32_t __attribute__((may_alias)) Lang;
 static FarbEintrag *Tab; static unsigned TabZahl; static uint16_t *TabPlanar;
 static FarbZiel FZ; static int FarbeAn;
 static unsigned char Pal16[16][3], Pal256[256][3]; static int Grau = 1;      /* Farbe unter durchsichtigen Bildern außerhalb von Spielfeld und Fenstern: die dem Dunkelgrau (60,60,60) nächste */
-/* Was auf jeder Kachel steht: die 32 Bytes des Schwarzweiß-Bilds zuletzt (400 Punktzeilen zu 80 Bytes, wie das Bild selbst),
-   die Art (0 fällig, 1 zweifarbig, 2 Farbbild), bei durchsichtigen der Boden (Eintrag und seine Feldnummer) und
-   der zuletzt für die Kopie der Kachel gefundene Eintrag (EintragDa: gefunden; derselbe Inhalt ergibt immer denselben Eintrag) */
-static unsigned char Kopie[400][80];
+/* Was auf jeder Kachel steht: die 32 Bytes des Schwarzweiß-Bilds zuletzt als 16 Big-Endian-Worte fortlaufend im
+   Speicher (Vergleich und Kopie gehen dann über gespeicherten Speicher, nicht über 16 weit zerstreute Zeilen),
+   dazu der zuletzt für diese Bytes gefundene Eintrag (e; gueltig, wenn da — derselbe Inhalt ergibt immer denselben
+   Eintrag). Inhalt und Eintrag in einem Struct je Kachel, damit das Nachschlagen in denselben Cachezeilen liegt wie
+   der Inhalt. Die Art (0 fällig, 1 zweifarbig, 2 Farbbild) steht in einem eigenen Array, das `alles` per memset
+   zuruecksetzen kann; der Boden (sein Eintrag und seine Feldnummer) in eigenen Arrays, denn der uebersprungene
+   Durchlauf liest nur diese und die Art — alles weitmaschig, ohne die 40 Bytes je Kachel. */
+typedef struct { uint16_t b[16]; const FarbEintrag *e; unsigned char da; } KachelStand;
+static KachelStand KS[25][40];
 static unsigned char Art[25][40]; static const FarbEintrag *Boden[25][40]; static unsigned GrundFeld[25][40];
-static const FarbEintrag *Eintrag[25][40]; static unsigned char EintragDa[25][40];
 /* Merkt nachgeschlagene Kacheln (Inhalt -> Eintrag, auch für "nicht gefunden"): dieselben 32 Bytes ergeben immer denselben Eintrag.
    Der Inhalt liegt als 16 Worte vor (jedes die Big-Endian-Wert der beiden Bildbytes), so ist der Vergleich ausgerichtet und wortweise.
-   Die Auffüllung macht den Eintrag zu 64 Bytes, damit der Index eine einfache Shift wird. */
+   Die Auffüllung macht den Eintrag zu 64 Bytes, damit der Index eine einfache Shift wird; b beginnt auf Byte 32, also an einer
+   vierfach geraden Adresse, damit der 68030 die acht Langwort-Vergleiche ausgerichtet lesen kann. */
 #define MerkPlatz 1024
-static struct { uint32_t summe; const FarbEintrag *e; unsigned char da; unsigned char pad[22]; uint16_t b[16]; } Merk[MerkPlatz];
+static struct { uint32_t summe; const FarbEintrag *e; unsigned char da; unsigned char pad[23]; uint16_t b[16]; } Merk[MerkPlatz];
 
 int FarbeAktiv(void) { return FarbeAn; }
 const FarbZiel *FarbeZiel(void) { return &FZ; }
@@ -57,7 +62,7 @@ void FarbeSchirm(const FarbZiel *z) { FZ = *z; FarbeAn = 1; memset(Art, 0, sizeo
 static unsigned Be16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
 static uint32_t Be32(const unsigned char *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
-void FarbeFreigeben(void) { free(Tab); free(TabPlanar); Tab = NULL; TabPlanar = NULL; TabZahl = 0; memset(Art, 0, sizeof Art); memset(Merk, 0, sizeof Merk); memset(EintragDa, 0, sizeof EintragDa); memset(Boden, 0, sizeof Boden); memset(GrundFeld, 0, sizeof GrundFeld); }
+void FarbeFreigeben(void) { free(Tab); free(TabPlanar); Tab = NULL; TabPlanar = NULL; TabZahl = 0; memset(Art, 0, sizeof Art); memset(Merk, 0, sizeof Merk); memset(KS, 0, sizeof KS); memset(Boden, 0, sizeof Boden); memset(GrundFeld, 0, sizeof GrundFeld); }
 
 /* FARBE16.DAT (4 Ebenen) bzw. FARBE256.DAT (8 Ebenen) aus dem Ordner des Spiels (werkzeuge/farbe.py): die Bilder liegen dort schon in Ebenen,
    wie im Farbschirm, und werden Eintrag für Eintrag gelesen, ohne Umrechnen. Liefert die Palette (16 oder 256 Farben, je drei Bytes) oder NULL. */
@@ -77,7 +82,7 @@ const unsigned char *FarbeLaden(const char *ordner)
 	for (i = 0; i < n; i++) {
 		if (fread(e, 1, groesse, f) != groesse) { fclose(f); FarbeFreigeben(); return NULL; }
 		Tab[i].hash = Be32(e); Tab[i].durch = e[4]; Tab[i].planar = TabPlanar + (size_t)i * 16 * eb;
-		for (j = 0; j < 16; j++) Tab[i].maske[j] = (uint16_t)Be16(e + 6 + 2 * j);
+		for (j = 0; j < 16; j++) Tab[i].maske[j] = (uint32_t)Be16(e + 6 + 2 * j) * 0x10001u;
 		for (j = 0; j < 16 * eb; j++) Tab[i].planar[j] = (uint16_t)Be16(e + 38 + 2 * j);
 	}
 	fclose(f);
@@ -93,22 +98,29 @@ static const FarbEintrag *Suchen(uint32_t h)
 	return lo < TabZahl && Tab[lo].hash == h ? &Tab[lo] : NULL;
 }
 
-/* Sucht den Eintrag zu 32 Bytes (k = deren 16 Big-Endian-Worte, summe ihre Summe) im Merk und nur bei einem Miss im
-   crc32-Suchbaum; merkt auch "nicht gefunden" (e == NULL), damit dasselbe Bild nie zweimal gesucht wird. */
-static const FarbEintrag *MerkSuchen(const uint16_t *k, uint32_t summe)
+/* Sucht den Eintrag zu 32 Bytes (k = deren 16 Big-Endian-Worte) im Merk und nur, wenn dort nichts
+   passt, im crc32-Suchbaum; merkt auch "nicht gefunden" (e == NULL), damit dasselbe Bild nie zweimal
+   gesucht wird. Bei Kollision (zwei Inhalte auf einem Platz) werden weitere Plaetze abgetastet
+   (Linearsuchen) statt zu verdraengen: bei ~130 verschiedenen Inhalten in 1024 Plaetzen trifft es fast immer. */
+static const FarbEintrag * __attribute__((noinline)) MerkSuchen(const uint16_t *k)
 {
-	unsigned i = (summe ^ (summe >> 9)) & (MerkPlatz - 1), j;
-	if (Merk[i].da && Merk[i].summe == summe) {
+	unsigned j, i, n; uint32_t summe = 0; int leer = -1;
+	{ const Lang *s = (const Lang *)(const void *)k; for (j = 0; j < 8; j++) summe += s[j]; }   /* als 8 Langworte statt 16 Worten summieren — nur ein Merk-Index, der Vollvergleich unten entscheidet */
+	i = (summe ^ (summe >> 9)) & (MerkPlatz - 1);
+	for (n = 0; n < 24; n++, i = (i + 1) & (MerkPlatz - 1)) {
+		if (!Merk[i].da) { if (leer < 0) leer = (int)i; continue; }
+		if (Merk[i].summe != summe) continue;
 		/* die 16 Worte liegen hintereinander im Speicher: als 8 Langworte vergleichen */
 		const Lang *a = (const Lang *)(const void *)Merk[i].b, *b = (const Lang *)(const void *)k;
 		if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]
 		 && a[4] == b[4] && a[5] == b[5] && a[6] == b[6] && a[7] == b[7]) return Merk[i].e;
 	}
 	{
-		unsigned char kb[32]; const FarbEintrag *e;
+		unsigned char kb[32]; const FarbEintrag *e; unsigned zi;
 		for (j = 0; j < 16; j++) { kb[2 * j] = (unsigned char)(k[j] >> 8); kb[2 * j + 1] = (unsigned char)k[j]; }
 		e = Suchen(mz_crc32(0, kb, 32));
-		Merk[i].summe = summe; Merk[i].e = e; Merk[i].da = 1; memcpy(Merk[i].b, k, 32);
+		zi = leer >= 0 ? (unsigned)leer : ((summe ^ (summe >> 9)) & (MerkPlatz - 1));
+		Merk[zi].summe = summe; Merk[zi].e = e; Merk[zi].da = 1; memcpy(Merk[zi].b, k, 32);
 		return e;
 	}
 }
@@ -174,6 +186,40 @@ static void Zweifarbig8(unsigned char *p, unsigned psz, const unsigned char *q, 
 	}
 }
 
+/* Zweifarbig wie Zweifarbig4/8, aber aus dem gemerkten Inhalt (16 Big-Endian-Worte, fortlaufend) statt aus dem
+   Bild: dieselben Bytes auf dem Schirm, gelesen wird Speicher statt Bildzeilen. */
+static void ZweifarbigStand4(unsigned char *p, unsigned psz, const uint16_t *k)
+{
+	unsigned j;
+	for (j = 0; j < 16; j++, p += psz, k++) {
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+		/* das Bildwort und darunter Null — als zwei Langworte (auf dem Atari dieselben Bytes) */
+		((Lang *)(void *)p)[0] = (Lang)*k << 16;
+		((Lang *)(void *)p)[1] = 0;
+#else
+		SchirmWort(p, *k);
+		SchirmWort(p + 2, 0);
+		SchirmWort(p + 4, 0);
+		SchirmWort(p + 6, 0);
+#endif
+	}
+}
+
+static void ZweifarbigStand8(unsigned char *p, unsigned psz, const uint16_t *k)
+{
+	unsigned j;
+	for (j = 0; j < 16; j++, p += psz, k++) {
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+		/* das Bildwort und darunter Null — als vier Langworte (auf dem Atari dieselben Bytes) */
+		((Lang *)(void *)p)[0] = (Lang)*k << 16;
+		((Lang *)(void *)p)[1] = 0; ((Lang *)(void *)p)[2] = 0; ((Lang *)(void *)p)[3] = 0;
+#else
+		SchirmWort(p, *k);
+		memset(p + 2, 0, 14);
+#endif
+	}
+}
+
 /* Ein durchsichtiges Bild über seinem Boden direkt auf den Schirm malen: (oben & Maske) | (unten & ~Maske);
    ohne Boden (unten NULL) füllen die nicht durchsichtigen Punkte die Farbe `grund` (je Ebene ihr Bit).
    Zwei Ebenen pro 32-Bit-Wort: die Maske wird verdoppelt ((Lang)m * 0x10001), und AND/OR/NOT tragen nicht aus
@@ -184,11 +230,11 @@ static void MischZeichnen(unsigned char *p, unsigned zeile, int eb, const FarbEi
 	unsigned j, e;
 	uint16_t gu[8] __attribute__((aligned(4)));
 	if (eb == 4) {
-		const uint16_t *om = oben->maske, *op = oben->planar;
+		const uint32_t *om = oben->maske; const uint16_t *op = oben->planar;
 		if (unten) {
 			const uint16_t *up = unten->planar;
 			for (j = 0; j < 16; j++, p += zeile, om++, op += 4, up += 4) {
-				uint32_t mm = (uint32_t)*om * 0x10001u, nm = ~mm;
+				uint32_t mm = *om, nm = ~mm;      /* die Maske ist in der Tabelle schon wortweise verdoppelt */
 				const Lang *o = (const Lang *)(const void *)op, *u = (const Lang *)(const void *)up;
 				Lang r0 = (o[0] & mm) | (u[0] & nm), r1 = (o[1] & mm) | (u[1] & nm);
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
@@ -202,7 +248,7 @@ static void MischZeichnen(unsigned char *p, unsigned zeile, int eb, const FarbEi
 		else {
 			for (e = 0; e < 4; e++) gu[e] = (grund >> e & 1) ? 0xFFFF : 0;
 			for (j = 0; j < 16; j++, p += zeile, om++, op += 4) {
-				uint32_t mm = (uint32_t)*om * 0x10001u, nm = ~mm;
+				uint32_t mm = *om, nm = ~mm;      /* die Maske ist in der Tabelle schon wortweise verdoppelt */
 				const Lang *o = (const Lang *)(const void *)op, *u = (const Lang *)(const void *)gu;
 				Lang r0 = (o[0] & mm) | (u[0] & nm), r1 = (o[1] & mm) | (u[1] & nm);
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
@@ -216,11 +262,11 @@ static void MischZeichnen(unsigned char *p, unsigned zeile, int eb, const FarbEi
 		return;
 	}
 	if (eb == 8) {
-		const uint16_t *om = oben->maske, *op = oben->planar;
+		const uint32_t *om = oben->maske; const uint16_t *op = oben->planar;
 		if (unten) {
 			const uint16_t *up = unten->planar;
 			for (j = 0; j < 16; j++, p += zeile, om++, op += 8, up += 8) {
-				uint32_t mm = (uint32_t)*om * 0x10001u, nm = ~mm;
+				uint32_t mm = *om, nm = ~mm;      /* die Maske ist in der Tabelle schon wortweise verdoppelt */
 				const Lang *o = (const Lang *)(const void *)op, *u = (const Lang *)(const void *)up;
 				Lang r0 = (o[0] & mm) | (u[0] & nm), r1 = (o[1] & mm) | (u[1] & nm);
 				Lang r2 = (o[2] & mm) | (u[2] & nm), r3 = (o[3] & mm) | (u[3] & nm);
@@ -237,7 +283,7 @@ static void MischZeichnen(unsigned char *p, unsigned zeile, int eb, const FarbEi
 		else {
 			for (e = 0; e < 8; e++) gu[e] = (grund >> e & 1) ? 0xFFFF : 0;
 			for (j = 0; j < 16; j++, p += zeile, om++, op += 8) {
-				uint32_t mm = (uint32_t)*om * 0x10001u, nm = ~mm;
+				uint32_t mm = *om, nm = ~mm;      /* die Maske ist in der Tabelle schon wortweise verdoppelt */
 				const Lang *o = (const Lang *)(const void *)op, *u = (const Lang *)(const void *)gu;
 				Lang r0 = (o[0] & mm) | (u[0] & nm), r1 = (o[1] & mm) | (u[1] & nm);
 				Lang r2 = (o[2] & mm) | (u[2] & nm), r3 = (o[3] & mm) | (u[3] & nm);
@@ -255,7 +301,7 @@ static void MischZeichnen(unsigned char *p, unsigned zeile, int eb, const FarbEi
 	}
 	for (e = 0; e < (unsigned)eb; e++) gu[e] = (grund >> e & 1) ? 0xFFFF : 0;
 	for (j = 0; j < 16; j++, p += zeile) {
-		uint16_t m = oben->maske[j], nm = (uint16_t)~m;
+		uint16_t m = (uint16_t)oben->maske[j], nm = (uint16_t)~m;
 		const uint16_t *o = oben->planar + (unsigned)j * eb;
 		unsigned char *pr = p;
 		if (unten) {
@@ -296,122 +342,179 @@ static void BoNeu(int spielfeld)
    (FelderSprite ändert sich nur beim Laden eines Spiels, und dann läuft FarbeLaden mit FarbeFreigeben). */
 static int __attribute__((noinline)) BodenGleich(unsigned ty, unsigned tx, int spielfeld, int imFenster)
 {
-	unsigned f, j; uint16_t gb[16] __attribute__((aligned(4))); const uint16_t *g; uint32_t summe = 0;
+	unsigned f, j; uint16_t gb[16] __attribute__((aligned(4))); const uint16_t *g;
 	if (!(spielfeld && !imFenster && tx >= 1 && tx <= 23 && ty >= 1 && ty <= 23 && SichtBereich)) return 1;
 	f = SichtBereich[tx - 1][ty - 1].Feld;
 	if (f == GrundFeld[ty][tx]) return 1;
 	g = FelderSprite[f < MaxSprites ? f : 0];
-	for (j = 0; j < 16; j++) { uint32_t w = *g++; summe += w; gb[j] = (uint16_t)w; }
-	if (MerkSuchen(gb, summe) == Boden[ty][tx]) { GrundFeld[ty][tx] = f; return 1; }
+	for (j = 0; j < 16; j++) gb[j] = *g++;
+	if (MerkSuchen(gb) == Boden[ty][tx]) { GrundFeld[ty][tx] = f; return 1; }
 	return 0;
 }
 
-/* Vollständiger Durchlauf einer Kachel: zeichnen, auch wenn die Art zum Bildort passt. Ausserhalb der warmen Schleife, damit dort Register frei bleiben.
-   q und c (Kachel im Schwarzweiß-Bild und ihre Kopie) kommen Zeiger gesetzt vom Aufrufer, damit hier kein mulsl noetig ist. */
-static void __attribute__((noinline)) KachelNeu(unsigned ty, unsigned tx, unsigned char *ps,
-	const unsigned char *q, unsigned char *c, unsigned zeile, unsigned eb, int spielfeld, int imFenster, int bo, int gleich)
+/* Boden unter einer durchsichtigen Kachel nachschlagen (seltener Pfad: kein Gemerktes oder Feldnummer geaendert).
+   Eigene Funktion: der eingebaute KachelNeu-Rumpf soll kein 32-Byte-Array und keine Schleife mitschleppen. */
+static const FarbEintrag * __attribute__((noinline)) BodenNeu(unsigned ty, unsigned tx)
 {
-	uint16_t k[16] __attribute__((aligned(4))); const FarbEintrag *e = NULL, *unten = NULL, *altBoden; unsigned j;
-	altBoden = Boden[ty][tx];
-	Boden[ty][tx] = NULL;
-	if (bo && TabZahl) {
-		/* unveraenderte Kachel: gemerkter Eintrag (Inhalt -> Eintrag) direkt verwenden, sonst Schluessel bauen und suchen */
-		if (gleich && EintragDa[ty][tx]) e = Eintrag[ty][tx];
-		else {
-			uint32_t summe = 0;
-			const unsigned char *qj = q; uint16_t *kj = k; unsigned char *cj = c;
-			if (gleich) {
-				for (j = 0; j < 16; j++) { uint32_t w = BildWort(qj); kj[j] = (uint16_t)w; summe += w; qj += zeile; }
-			}
-			else {
-				for (j = 0; j < 16; j++) {
-					uint32_t w = BildWort(qj);
-					kj[j] = (uint16_t)w; summe += w;
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-					*(uint16_t *)(void *)cj = w;      /* dieselben Bytes wie das Bild, Wort fuer Wort */
-#else
-					cj[0] = (unsigned char)(w >> 8); cj[1] = (unsigned char)w;
-#endif
-					cj += 80; qj += zeile;
-				}
-			}
-			e = MerkSuchen(k, summe);
-			Eintrag[ty][tx] = e; EintragDa[ty][tx] = 1;
-		}
-	}
-	else if (!gleich) {
-		const unsigned char *qj = q; unsigned char *cj = c;
-		for (j = 0; j < 16; j++) { cj[0] = qj[0]; cj[1] = qj[1]; qj += zeile; cj += 80; }
-		EintragDa[ty][tx] = 0;              /* Kopie hat sich geaendert: gemerkter Eintrag ist ungueltig */
-	}
-	if (!e) {
-		if (eb == 4) { Zweifarbig4(ps, FZ.zeile, q, zeile); Art[ty][tx] = 1; return; }
-		if (eb == 8) { Zweifarbig8(ps, FZ.zeile, q, zeile); Art[ty][tx] = 1; return; }
-		unsigned char kb[32];
-		const unsigned char *qj = q; unsigned char *kj = kb;
-		for (j = 0; j < 16; j++) { kj[0] = qj[0]; kj[1] = qj[1]; qj += zeile; kj += 2; }
-		ZweifarbigZeichnen(ps, FZ.zeile, (int)eb, kb, 1, 0); Art[ty][tx] = 1; return;
-	}
-	Art[ty][tx] = 2;
-	if (!e->durch) { if (eb == 4) PlanarZeichnen4(ps, FZ.zeile, e->planar); else if (eb == 8) PlanarZeichnen8(ps, FZ.zeile, e->planar); else PlanarZeichnen(ps, FZ.zeile, (int)eb, e->planar); return; }
-	if (spielfeld && !imFenster && tx >= 1 && tx <= 23 && ty >= 1 && ty <= 23 && SichtBereich) {
-		unsigned f = SichtBereich[tx - 1][ty - 1].Feld;
-		/* gleiche Feldnummer wie zuletzt: Boden wie gemerkt uebernehmen (GrundFeld und Boden werden zusammen gesetzt) */
-		if (f == GrundFeld[ty][tx] && altBoden) unten = altBoden;
-		else {
-			uint16_t gb[16] __attribute__((aligned(4))); const uint16_t *g = FelderSprite[f < MaxSprites ? f : 0]; uint32_t summe = 0;
-			for (j = 0; j < 16; j++) { uint32_t w = *g++; summe += w; gb[j] = (uint16_t)w; }
-			unten = MerkSuchen(gb, summe);
-			if (unten && unten->durch) unten = NULL;
-			GrundFeld[ty][tx] = f;
-		}
-	}
-	Boden[ty][tx] = unten;                  /* ohne Boden prüft der nächste Durchgang nicht nach */
-	MischZeichnen(ps, FZ.zeile, (int)eb, e, unten, imFenster ? 0 : Grau);      /* ohne Boden: im Fenster auf weißem Papier, sonst auf Dunkelgrau */
+	unsigned f = SichtBereich[tx - 1][ty - 1].Feld; uint16_t gb[16] __attribute__((aligned(4)));
+	const uint16_t *g = FelderSprite[f < MaxSprites ? f : 0]; const FarbEintrag *unten; unsigned j;
+	for (j = 0; j < 16; j++) gb[j] = *g++;
+	unten = MerkSuchen(gb);
+	if (unten && unten->durch) unten = NULL;
+	GrundFeld[ty][tx] = f;
+	return unten;
 }
 
-/* Vergleicht die 16 Zeilen einer Kachel (je zwei Bytes) zwischen Schwarzweiß-Bild und Kopie; früher Abbruch.
-   basis und zeile sind gerade (anzeige.h), darum gerade Adressen. */
-static int KachelGleich(const unsigned char *q, const unsigned char *c, unsigned zw)
+/* Zweifarbig für andere Ebenen als 4 und 8 (allgemeine Farbkachel): Bildworte in Byteseton umformen und
+   die gemeinsame Zeichenroutine rufen. Eigene Funktion, damit das 32-Byte-Array nicht in den heissen Rumpf kommt. */
+static void __attribute__((noinline)) ZweifarbigAndere(unsigned char *ps, unsigned eb, const uint16_t *k)
 {
-	unsigned j;
-	const uint16_t *wq = (const uint16_t *)q, *wc = (const uint16_t *)c;
-	for (j = 0; j < 16; j++, wq += zw, wc += 40) if (*wq != *wc) return 0;
-	return 1;
+	unsigned char kb[32]; const uint16_t *kj = k; unsigned char *kbi = kb; unsigned j;
+	for (j = 0; j < 16; j++) { kbi[0] = (unsigned char)(kj[j] >> 8); kbi[1] = (unsigned char)kj[j]; kbi += 2; }
+	ZweifarbigZeichnen(ps, FZ.zeile, (int)eb, kb, 1, 0);
+}
+
+/* Der ganze Durchlauf einer Kachel, als Makro: die heisse Schleife in FarbeZeichnen baut ihn ein (der Aufruf
+   mit acht Argumenten kostet auf dem 68030 rund 30–40 Anweisungen und wird ~500- bis ~1000-mal pro Bild gebraucht),
+   ZeileKompakt ruft fuer seine seltenen nicht ueberspringbaren Kacheln KachelAussen (echter Aufruf) auf.
+   Vorbedingungen: t->b enthaelt den Bildinhalt (der Aufrufer hat das Bild einmal gelesen); `gleich` sagt,
+   ob er sich seit dem letzten Durchlauf geaendert hat. Vor dem Makronamen gilt: break verlaesst nur den Rumpf. */
+#define KachelNeuRumpf(ty_, tx_, ps_, eb_, spielfeld_, imFenster_, bo_, gleich_) do { \
+	KachelStand *t_ = &KS[ty_][tx_]; \
+	const FarbEintrag *e_ = NULL, *unten_ = NULL, *altBoden_; \
+	altBoden_ = Boden[ty_][tx_]; \
+	Boden[ty_][tx_] = NULL; \
+	if (bo_ && TabZahl) { \
+		/* unveraenderte Kachel: gemerkter Eintrag (Inhalt -> Eintrag) direkt verwenden, sonst nachschlagen */ \
+		if (gleich_ && t_->da) e_ = t_->e; \
+		else { e_ = MerkSuchen(t_->b); t_->e = e_; t_->da = 1; } \
+	} \
+	else if (!gleich_) t_->da = 0;           /* Inhalt hat sich geaendert: gemerkter Eintrag ist ungueltig */ \
+	if (!e_) { \
+		if (eb_ == 4) { ZweifarbigStand4(ps_, FZ.zeile, t_->b); Art[ty_][tx_] = 1; break; } \
+		if (eb_ == 8) { ZweifarbigStand8(ps_, FZ.zeile, t_->b); Art[ty_][tx_] = 1; break; } \
+		ZweifarbigAndere(ps_, eb_, t_->b); Art[ty_][tx_] = 1; break; \
+	} \
+	Art[ty_][tx_] = 2; \
+	if (!e_->durch) { if (eb_ == 4) PlanarZeichnen4(ps_, FZ.zeile, e_->planar); else if (eb_ == 8) PlanarZeichnen8(ps_, FZ.zeile, e_->planar); else PlanarZeichnen(ps_, FZ.zeile, (int)eb_, e_->planar); break; } \
+	if (spielfeld_ && !imFenster_ && (tx_) >= 1 && (tx_) <= 23 && (ty_) >= 1 && (ty_) <= 23 && SichtBereich) { \
+		/* gleiche Feldnummer wie zuletzt: Boden wie gemerkt uebernehmen (GrundFeld und Boden werden zusammen gesetzt) */ \
+		if (SichtBereich[(tx_) - 1][(ty_) - 1].Feld == GrundFeld[ty_][tx_] && altBoden_) unten_ = altBoden_; \
+		else unten_ = BodenNeu(ty_, tx_); \
+	} \
+	Boden[ty_][tx_] = unten_;               /* ohne Boden prueft der nächste Durchgang nicht nach */ \
+	MischZeichnen(ps_, FZ.zeile, (int)eb_, e_, unten_, imFenster_ ? 0 : Grau); \
+} while (0)
+
+static void __attribute__((noinline)) KachelAussen(unsigned ty, unsigned tx, unsigned char *ps,
+	unsigned eb, int spielfeld, int imFenster, int bo, int gleich)
+{
+	KachelNeuRumpf(ty, tx, ps, eb, spielfeld, imFenster, bo, gleich);
 }
 
 /* Die Marken der Anzeigeteile (anzeige.h): was seit dem letzten Bild in das Schwarzweiß-Bild geschrieben wurde. */
 unsigned char AnzeigeFaellig[25][40];
 void AnzeigeAllesFaellig(void) { memset(AnzeigeFaellig, 1, sizeof AnzeigeFaellig); }
 
+/* Eine Zeile ohne Marken und ohne leere Kacheln: das Bild muss nicht gelesen werden, und der Vergleich
+   gegen den gemerkten Zustand laeuft in einer kleinen eigenen Funktion (eigener Registerbedarf, statt
+   den eingebauten KachelNeu-Rumpf der warmen Schleife mitzuschleppen). */
+static void __attribute__((noinline)) ZeileKompakt(const unsigned char *qr, const unsigned char *bor,
+	const unsigned char *artp, const FarbEintrag *const *bp, KachelStand *tp, unsigned char *ps,
+	unsigned ty, unsigned eb, int spielfeld, const LeinwandTyp *l, unsigned zlb)
+{
+	unsigned tx;
+	/* Der Boden-Vergleich kommt nur mit Spielfeld, Sichtbereich und Zeile 1..23 vor; ty ist fest,
+	   also wird daraus ein Zeilen-Boolean, das pro Kachel nur noch mit tx und dem Fenster verglichen wird. */
+	int bodenPruefen = spielfeld && SichtBereich != NULL && ty >= 1 && ty <= 23;
+	for (tx = 0; tx < 40; tx++, ps += 2 * eb) {
+		unsigned art = artp[tx];
+		int imFenster = l && tx >= l->ox && tx < l->ox + l->b && ty >= l->oy && ty < l->oy + l->h;
+		int bo = imFenster ? l->kachel[(tx - l->ox) * l->h + ty - l->oy].bank >= 0 : bor[tx];
+#ifndef __MINT__
+		/* Gegenprobe wie in der warmen Schleife: ohne Marke muss der Inhalt unveraendert sein. */
+		{
+			const unsigned char *qj = qr + tx * 2; const uint16_t *bj = tp[tx].b; unsigned j; int ungl = 0;
+			for (j = 0; j < 16; j++) { if (BildWort(qj) != bj[j]) { ungl = 1; break; } qj += zlb; }
+			if (ungl) { fprintf(stderr, "farbe_anzeige: Kachel %u,%u geaendert ohne Marke (KachelFaellig fehlt)\n", tx, ty); abort(); }
+		}
+#endif
+		if (art && art == (unsigned)bo + 1) {      /* dieselbe Pruefung wie in der warmen Schleife */
+			if (art != 2 || !bp[tx] ||
+				(bodenPruefen && !imFenster && tx >= 1 && tx <= 23 &&
+				 SichtBereich[tx - 1][ty - 1].Feld == GrundFeld[ty][tx]) ||
+				BodenGleich(ty, tx, spielfeld, imFenster)) continue;
+		}
+		KachelAussen(ty, tx, ps, eb, spielfeld, imFenster, bo, 1);
+	}
+}
+
 void FarbeZeichnen(const AnzeigeZiel *bild, int alles, int spielfeld)
 {
 	const LeinwandTyp *l = FensterLeinwand(); unsigned tx, ty, eb = (unsigned)FZ.ebenen;
 	const unsigned char *bor;
-	unsigned zw = bild->zeile >> 1;
+	unsigned zlb = bild->zeile;
 	if (!FarbeAn) return;
 	if (spielfeld != BoSpielfeld || AnzeigeTitel != BoTitel) BoNeu(spielfeld);
 	if (alles) memset(Art, 0, sizeof Art);
 	for (ty = 0; ty < 25; ty++) {
-		const unsigned char *qr = bild->basis + ty * 16 * bild->zeile; unsigned char *ps = FZ.basis + ty * 16 * FZ.zeile;
-		unsigned char *cp = &Kopie[ty * 16][0];
+		const unsigned char *qr = bild->basis + ty * 16 * zlb; unsigned char *ps = FZ.basis + ty * 16 * FZ.zeile;
 		const unsigned char *fae = AnzeigeFaellig[ty];
 		bor = BoBits[ty];
+		unsigned char *artp = Art[ty]; const FarbEintrag *const *bp = Boden[ty]; KachelStand *tp = KS[ty];
+		/* Zeile ohne Marken und ohne leere Kacheln: kein Bildlesen, kompakter Vergleich (siehe ZeileKompakt).
+		   40 Byte = 10 Worte; jedes Wort einzeln per memcpy geholt (eine Anweisung mit fester Groesse,
+		   kein memcpy-Aufruf), und die Marken pruefen genuegt, bevor ueberhaupt die Art angesehen wird. */
+		{
+			unsigned j, marken = 0;
+			for (j = 0; j < 10; j++) { uint32_t w; memcpy(&w, fae + 4 * j, 4); if (w) { marken = 1; break; } }
+			if (!marken) {
+				unsigned leer = 0;
+				for (j = 0; j < 10; j++) { uint32_t x; memcpy(&x, artp + 4 * j, 4); if ((x - 0x01010101u) & ~x & 0x80808080u) { leer = 1; break; } }
+				if (!leer) { ZeileKompakt(qr, bor, artp, bp, tp, ps, ty, eb, spielfeld, l, zlb); continue; }
+			}
+		}
 		for (tx = 0; tx < 40; tx++, ps += 2 * eb) {
-			unsigned art = Art[ty][tx];
+			KachelStand *t = tp + tx;
+			unsigned art = artp[tx];
 			int imFenster = l && tx >= l->ox && tx < l->ox + l->b && ty >= l->oy && ty < l->oy + l->h;
 			int bo = imFenster ? l->kachel[(tx - l->ox) * l->h + ty - l->oy].bank >= 0 : bor[tx];
-			/* Verglichen wird nur, was ein Teil seit dem letzten Bild beschrieben hat (oder was ohnehin fällig ist); das Übrige steht wie in der Kopie. */
-			int gleich = (art && !fae[tx]) || KachelGleich(qr + tx * 2, cp + tx * 2, zw);
+			/* Verglichen wird nur, was ein Teil seit dem letzten Bild beschrieben hat (oder was ohnehin fällig ist);
+			   das Übrige steht wie gemerkt. Das Bild wird dabei nur einmal gelesen: die 16 Worte gehen direkt in t->b
+			   und werden dort mit dem gemerkten Inhalt verglichen; hat sich etwas geaendert, liegt der neue Inhalt
+			   schon in t->b und muss nicht noch einmal aus dem Bild geholt werden. */
+			int gleich;
+			if (art && !fae[tx]) {
+				gleich = 1;
 #ifndef __MINT__
-			/* Auf dem PC die Gegenprobe: eine geänderte Kachel ohne Marke wäre ein Teil, der in das Bild schreibt, ohne es zu melden. */
-			if (art && !fae[tx] && !KachelGleich(qr + tx * 2, cp + tx * 2, zw)) { fprintf(stderr, "farbe_anzeige: Kachel %u,%u geaendert ohne Marke (KachelFaellig fehlt)\n", tx, ty); abort(); }
+				/* Auf dem PC die Gegenprobe: eine geänderte Kachel ohne Marke wäre ein Teil, der in das Bild schreibt, ohne es zu melden. */
+				{
+					const unsigned char *qj = qr + tx * 2; const uint16_t *bj = t->b; unsigned j; int ungl = 0;
+					for (j = 0; j < 16; j++) { if (BildWort(qj) != bj[j]) { ungl = 1; break; } qj += zlb; }
+					if (ungl) { fprintf(stderr, "farbe_anzeige: Kachel %u,%u geaendert ohne Marke (KachelFaellig fehlt)\n", tx, ty); abort(); }
+				}
 #endif
-			if (art && art == (unsigned)bo + 1) {      /* (Art == 2) == (bo != 0) */
-				/* durchsichtig auf dem Spielfeld: bei geaendertem Boden voll durchlaufen, sonst ueberspringen */
-				if (gleich && (art != 2 || !Boden[ty][tx] || BodenGleich(ty, tx, spielfeld, imFenster))) continue;
 			}
-			KachelNeu(ty, tx, ps, qr + tx * 2, cp + tx * 2, bild->zeile, eb, spielfeld, imFenster, bo, gleich);
+			else {
+				const unsigned char *qj = qr + tx * 2; uint16_t *bj = t->b; unsigned j;
+				gleich = 1;
+				for (j = 0; j < 16; j++) {
+					uint16_t w = (uint16_t)BildWort(qj);
+					if (w != bj[j]) gleich = 0;
+					bj[j] = w;
+					qj += zlb;
+				}
+			}
+			if (art && art == (unsigned)bo + 1) {      /* (Art == 2) == (bo != 0) */
+				/* durchsichtig auf dem Spielfeld: bei geaendertem Boden voll durchlaufen, sonst ueberspringen.
+				   Der haeufigste Fall (Feldnummer unveraendert) wird hier direkt geprueft, damit der Aufruf
+				   von BodenGleich nur im seltenen Fall der Bodenanderung uebrig bleibt. */
+				if (gleich && (art != 2 || !bp[tx] ||
+					(spielfeld && !imFenster && tx >= 1 && tx <= 23 && ty >= 1 && ty <= 23 && SichtBereich &&
+					 SichtBereich[tx - 1][ty - 1].Feld == GrundFeld[ty][tx]) ||
+					BodenGleich(ty, tx, spielfeld, imFenster))) continue;
+			}
+			KachelNeuRumpf(ty, tx, ps, eb, spielfeld, imFenster, bo, gleich);
 		}
 	}
 	memset(AnzeigeFaellig, 0, sizeof AnzeigeFaellig);

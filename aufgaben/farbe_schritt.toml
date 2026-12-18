@@ -1,0 +1,5 @@
+titel = "Farbe: weniger Buchführung je Schritt"
+bereich = "farbe"
+dateien = ["plattform/farbe_anzeige.c"]
+nach = ["farbe_langwort"]
+zeilen = 120
