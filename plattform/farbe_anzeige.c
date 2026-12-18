@@ -15,7 +15,7 @@
 #include "Anzeige.h"
 #include "third_party/miniz/miniz.h"
 
-typedef struct { uint32_t hash; int durch; uint16_t *planar; uint32_t maske[16]; } FarbEintrag;      /* planar: 16 * ebenen Worte; maske: je Maske wortweise verdoppelt (m * 0x10001), für die 32-Bit-Rechnung in MischZeichnen */
+typedef struct { uint32_t hash; int durch; uint16_t *planar; uint32_t maske[16]; uint16_t *dunkel; } FarbEintrag;      /* planar: 16 * ebenen Worte; maske: je Maske wortweise verdoppelt (m * 0x10001), für die 32-Bit-Rechnung in MischZeichnen */
 
 /* Die 32 Bytes einer Kachel als 16 Big-Endian-Worte (die Byteschrift des Bildes selbst, über die FARBE.DAT hascht).
    Auf dem Atari (großer Rechner) liefert ein Wortladen genau diesen Wert, auf dem kleinendischen PC werden die
@@ -47,6 +47,9 @@ static unsigned char Pal16[16][3], Pal256[256][3]; static int Grau = 1;      /* 
    Durchlauf liest nur diese und die Art — alles weitmaschig, ohne die 40 Bytes je Kachel. */
 typedef struct { uint16_t b[16]; const FarbEintrag *e; unsigned char da; } KachelStand;
 static KachelStand KS[25][40];
+static const FarbEintrag KeinBoden;      /* in Boden: durchsichtiges Bild auf einem Feld ohne Farbbild, über Grau. Nicht NULL, sonst bliebe das Grau stehen, wenn der Held weitergeht */
+static unsigned char FarbeStufe[25][40];      /* welt.c: StufeNormal, StufeErinnert, StufeUnbekannt */
+static unsigned char DunkelFarbe[256]; static int DunkelFarbeDa;      /* Farbnummer -> gedämpfte, bei 256 Farben; gerechnet beim ersten Gebrauch */
 static unsigned char Art[25][40]; static const FarbEintrag *Boden[25][40]; static unsigned GrundFeld[25][40];
 /* Merkt nachgeschlagene Kacheln (Inhalt -> Eintrag, auch für "nicht gefunden"): dieselben 32 Bytes ergeben immer denselben Eintrag.
    Der Inhalt liegt als 16 Worte vor (jedes die Big-Endian-Wert der beiden Bildbytes), so ist der Vergleich ausgerichtet und wortweise.
@@ -62,7 +65,7 @@ void FarbeSchirm(const FarbZiel *z) { FZ = *z; FarbeAn = 1; memset(Art, 0, sizeo
 static unsigned Be16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
 static uint32_t Be32(const unsigned char *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
-void FarbeFreigeben(void) { free(Tab); free(TabPlanar); Tab = NULL; TabPlanar = NULL; TabZahl = 0; memset(Art, 0, sizeof Art); memset(Merk, 0, sizeof Merk); memset(KS, 0, sizeof KS); memset(Boden, 0, sizeof Boden); memset(GrundFeld, 0, sizeof GrundFeld); }
+void FarbeFreigeben(void) { unsigned i; for (i = 0; i < TabZahl; i++) free(Tab[i].dunkel); DunkelFarbeDa = 0; memset(FarbeStufe, 0, sizeof FarbeStufe); free(Tab); free(TabPlanar); Tab = NULL; TabPlanar = NULL; TabZahl = 0; memset(Art, 0, sizeof Art); memset(Merk, 0, sizeof Merk); memset(KS, 0, sizeof KS); memset(Boden, 0, sizeof Boden); memset(GrundFeld, 0, sizeof GrundFeld); }
 
 /* FARBE16.DAT (4 Ebenen) bzw. FARBE256.DAT (8 Ebenen) aus dem Ordner des Spiels (werkzeuge/farbe.py): die Bilder liegen dort schon in Ebenen,
    wie im Farbschirm, und werden Eintrag für Eintrag gelesen, ohne Umrechnen. Liefert die Palette (16 oder 256 Farben, je drei Bytes) oder NULL. */
@@ -77,7 +80,7 @@ const unsigned char *FarbeLaden(const char *ordner)
 	if (fread(kopf, 1, 8, f) != 8 || memcmp(kopf, eb == 8 ? "HFB8" : "HFB4", 4) || Be16(kopf + 4) != 1
 	 || fread(pal, 3, 1u << eb, f) != 1u << eb) { fclose(f); return NULL; }
 	n = Be16(kopf + 6);
-	Tab = malloc(n * sizeof *Tab); TabPlanar = malloc((size_t)n * 16 * eb * 2);
+	Tab = calloc(n, sizeof *Tab); TabPlanar = malloc((size_t)n * 16 * eb * 2);
 	if (!Tab || !TabPlanar) { fclose(f); FarbeFreigeben(); return NULL; }
 	for (i = 0; i < n; i++) {
 		if (fread(e, 1, groesse, f) != groesse) { fclose(f); FarbeFreigeben(); return NULL; }
@@ -348,7 +351,7 @@ static int __attribute__((noinline)) BodenGleich(unsigned ty, unsigned tx, int s
 	if (f == GrundFeld[ty][tx]) return 1;
 	g = FelderSprite[f < MaxSprites ? f : 0];
 	for (j = 0; j < 16; j++) gb[j] = *g++;
-	if (MerkSuchen(gb) == Boden[ty][tx]) { GrundFeld[ty][tx] = f; return 1; }
+	{ const FarbEintrag *u = MerkSuchen(gb); if (!u || u->durch) u = &KeinBoden; if (u == Boden[ty][tx]) { GrundFeld[ty][tx] = f; return 1; } }
 	return 0;
 }
 
@@ -374,6 +377,71 @@ static void __attribute__((noinline)) ZweifarbigAndere(unsigned char *ps, unsign
 	ZweifarbigZeichnen(ps, FZ.zeile, (int)eb, kb, 1, 0);
 }
 
+void FarbeStufeSetzen(unsigned ty, unsigned tx, int stufe, int neu)
+{
+	if (neu || FarbeStufe[ty][tx] != stufe) { FarbeStufe[ty][tx] = (unsigned char)stufe; Art[ty][tx] = 0; }
+}
+
+/* Die gedämpfte Farbe zu jeder der 256: Helligkeit, fast ohne Farbton, auf gut die Hälfte und leicht
+   bläulich (HASCS IV nimmt 96, 96, 120 von 255, das war hier zu dunkel), davon die nächste der Palette. Über 64 Helligkeitsstufen, sonst dauert es am Falcon zu lange. */
+static void DunkelRechnen(void)
+{
+	unsigned char stufe[64]; unsigned s, i;
+	for (s = 0; s < 64; s++) {
+		int h = (int)s * 4 + 2, g = h * 145 / 255, b = h * 165 / 255; long best = -1;
+		for (i = 0; i < 256; i++) {
+			int dr = Pal256[i][0] - g, dg = Pal256[i][1] - g, db = Pal256[i][2] - b;
+			long d = (long)(dr * dr) * 3 + (long)(dg * dg) * 4 + (long)(db * db) * 2;
+			if (best < 0 || d < best) { best = d; stufe[s] = (unsigned char)i; }
+		}
+	}
+	for (i = 0; i < 256; i++) DunkelFarbe[i] = stufe[(77u * Pal256[i][0] + 151u * Pal256[i][1] + 28u * Pal256[i][2]) >> 10];
+	DunkelFarbeDa = 1;
+}
+
+/* Das gedämpfte Bild in Ebenen, 16 * eb Worte: aus dem Farbbild oder, wenn es keins gibt, aus dem Schwarzweiß-Bild (k).
+   256 Farben: jede Farbe durch ihre gedämpfte ersetzt. 16 Farben: jeder zweite Punkt schwarz (Farbe 1), für Zwischentöne fehlen dort die Farben. */
+static void DunkelBauen(uint16_t *aus, const FarbEintrag *e, const uint16_t *k, unsigned eb)
+{
+	unsigned j, p, x;
+	if (eb == 8 && !DunkelFarbeDa) DunkelRechnen();
+	for (j = 0; j < 16; j++, aus += eb) {
+		uint16_t w[8]; unsigned offen = e && e->durch ? (uint16_t)~e->maske[j] : 0;      /* Löcher im Bild: schwarz */
+		for (p = 0; p < eb; p++) w[p] = e ? e->planar[j * eb + p] : p ? 0 : k[j];
+		w[0] |= (uint16_t)offen; for (p = 1; p < eb; p++) w[p] &= (uint16_t)~offen;
+		if (eb == 8) {
+			uint16_t z[8] = { 0 };
+			for (x = 0; x < 16; x++) {
+				unsigned c = 0, bit = 0x8000u >> x;
+				for (p = 0; p < 8; p++) if (w[p] & bit) c |= 1u << p;
+				c = DunkelFarbe[c];
+				for (p = 0; p < 8; p++) if (c >> p & 1) z[p] |= (uint16_t)bit;
+			}
+			for (p = 0; p < 8; p++) aus[p] = z[p];
+		} else {
+			uint16_t m = j & 1 ? 0x5555 : 0xAAAA;
+			aus[0] = w[0] | m; for (p = 1; p < eb; p++) aus[p] = w[p] & (uint16_t)~m;
+		}
+	}
+}
+
+/* Eine erinnerte oder unbekannte Kachel. Das gedämpfte Bild wird einmal gebaut und am Eintrag aufgehoben (256 bzw. 128 Bytes). */
+static void __attribute__((noinline)) StufeZeichnen(unsigned char *ps, unsigned eb, int stufe, const FarbEintrag *e, const uint16_t *k)
+{
+	static uint16_t einmal[16 * 8]; const uint16_t *pl = einmal; unsigned j;
+	if (stufe == StufeUnbekannt) {
+		for (j = 0; j < 16; j++, ps += FZ.zeile) { memset(ps, 0, 2 * eb); SchirmWort(ps, 0xFFFF); }
+		return;
+	}
+	if (e && e->dunkel) pl = e->dunkel;
+	else {
+		uint16_t *neu = e ? malloc(16 * eb * 2) : NULL;
+		DunkelBauen(neu ? neu : einmal, e, k, eb);
+		if (neu) { ((FarbEintrag *)e)->dunkel = neu; pl = neu; }
+	}
+	if (eb == 8) PlanarZeichnen8(ps, FZ.zeile, pl); else PlanarZeichnen4(ps, FZ.zeile, pl);
+}
+
 /* Der ganze Durchlauf einer Kachel, als Makro: die heisse Schleife in FarbeZeichnen baut ihn ein (der Aufruf
    mit acht Argumenten kostet auf dem 68030 rund 30–40 Anweisungen und wird ~500- bis ~1000-mal pro Bild gebraucht),
    ZeileKompakt ruft fuer seine seltenen nicht ueberspringbaren Kacheln KachelAussen (echter Aufruf) auf.
@@ -390,6 +458,7 @@ static void __attribute__((noinline)) ZweifarbigAndere(unsigned char *ps, unsign
 		else { e_ = MerkSuchen(t_->b); t_->e = e_; t_->da = 1; } \
 	} \
 	else if (!gleich_) t_->da = 0;           /* Inhalt hat sich geaendert: gemerkter Eintrag ist ungueltig */ \
+	if (spielfeld_ && !imFenster_ && FarbeStufe[ty_][tx_]) { StufeZeichnen(ps_, eb_, FarbeStufe[ty_][tx_], e_, t_->b); Art[ty_][tx_] = 2; break; } \
 	if (!e_) { \
 		if (eb_ == 4) { ZweifarbigStand4(ps_, FZ.zeile, t_->b); Art[ty_][tx_] = 1; break; } \
 		if (eb_ == 8) { ZweifarbigStand8(ps_, FZ.zeile, t_->b); Art[ty_][tx_] = 1; break; } \
@@ -399,10 +468,11 @@ static void __attribute__((noinline)) ZweifarbigAndere(unsigned char *ps, unsign
 	if (!e_->durch) { if (eb_ == 4) PlanarZeichnen4(ps_, FZ.zeile, e_->planar); else if (eb_ == 8) PlanarZeichnen8(ps_, FZ.zeile, e_->planar); else PlanarZeichnen(ps_, FZ.zeile, (int)eb_, e_->planar); break; } \
 	if (spielfeld_ && !imFenster_ && (tx_) >= 1 && (tx_) <= 23 && (ty_) >= 1 && (ty_) <= 23 && SichtBereich) { \
 		/* gleiche Feldnummer wie zuletzt: Boden wie gemerkt uebernehmen (GrundFeld und Boden werden zusammen gesetzt) */ \
-		if (SichtBereich[(tx_) - 1][(ty_) - 1].Feld == GrundFeld[ty_][tx_] && altBoden_) unten_ = altBoden_; \
+		if (SichtBereich[(tx_) - 1][(ty_) - 1].Feld == GrundFeld[ty_][tx_] && altBoden_) unten_ = altBoden_ == &KeinBoden ? NULL : altBoden_; \
 		else unten_ = BodenNeu(ty_, tx_); \
+		Boden[ty_][tx_] = unten_ ? unten_ : &KeinBoden; \
 	} \
-	Boden[ty_][tx_] = unten_;               /* ohne Boden prueft der nächste Durchgang nicht nach */ \
+	/* außerhalb des Spielfelds bleibt Boden NULL: dort prueft der nächste Durchgang nicht nach */ \
 	MischZeichnen(ps_, FZ.zeile, (int)eb_, e_, unten_, imFenster_ ? 0 : Grau); \
 } while (0)
 

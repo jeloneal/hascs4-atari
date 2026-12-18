@@ -1,4 +1,5 @@
-/* Vergleichsfassung für tests/farbe_anzeige_test.c: plattform/farbe_anzeige.c vom 09.12.2026 (Claude), unverändert bis auf diese Zeile. */
+/* Vergleichsfassung für tests/farbe_anzeige_test.c: plattform/farbe_anzeige.c vom 09.12.2026 (Claude), unverändert bis auf diese Zeile und eine Berichtigung vom 18.12.2026:
+   Auch ein durchsichtiges Bild, unter dem kein Farbboden lag (DurchDa), wird neu gezeichnet, wenn sich der Boden ändert. Vorher blieb der Held auf Dunkelgrau stehen. */
 /* Das Schwarzweiß-Bild (anzeige.c) farbig auf den Schirm: Kachel für Kachel, nur was sich geändert hat. Wo ein Bild steht (Spielfeld, Rahmen, Symbole, Bildkacheln eines Fensters),
    kommt sein Farbbild aus FARBE.DAT (werkzeuge/farbe.py: HASCS IV ordnet Farbbilder über crc32 der 32 Bytes zu); Text und alles ohne Farbbild zweifarbig, schwarz auf weiß.
    Durchsichtige Bilder (Monster, Gegenstände) auf dem Spielfeld liegen über dem Farbbild ihres Bodens. */
@@ -20,7 +21,7 @@ static FarbEintrag *Tab; static unsigned TabZahl; static uint16_t *TabPlanar;
 static FarbZiel FZ; static int FarbeAn;
 static unsigned char Pal16[16][3], Pal256[256][3]; static int Grau = 1;      /* Farbe unter durchsichtigen Bildern außerhalb von Spielfeld und Fenstern: die dem Dunkelgrau (60,60,60) nächste */
 /* Was auf jeder Kachel steht: die 32 Bytes des Schwarzweiß-Bilds, die Art (0 fällig, 1 zweifarbig, 2 Farbbild) und bei durchsichtigen der Boden */
-static unsigned char Bits[25][40][32], Art[25][40]; static const FarbEintrag *Boden[25][40];
+static unsigned char Bits[25][40][32], Art[25][40], DurchDa[25][40]; static const FarbEintrag *Boden[25][40];
 #define MischPlatz 64
 static struct { const FarbEintrag *oben, *unten; int grund; uint16_t planar[128]; unsigned long alter; } Misch[MischPlatz]; static unsigned long MischUhr;
 
@@ -108,15 +109,15 @@ void FarbeZeichnen(const AnzeigeZiel *bild, int alles, int spielfeld)
 		imFenster = l && tx >= l->ox && tx < l->ox + l->b && ty >= l->oy && ty < l->oy + l->h;
 		bildOrt = imFenster ? l->kachel[(tx - l->ox) * l->h + ty - l->oy].bank >= 0 : spielfeld && BildOrt(tx, ty);
 		if (Art[ty][tx] && !memcmp(Bits[ty][tx], k, 32) && (Art[ty][tx] == 2) == (bildOrt != 0)) {
-			if (Art[ty][tx] != 2 || !Boden[ty][tx]) continue;
+			if (Art[ty][tx] != 2 || !DurchDa[ty][tx]) continue;
 			/* durchsichtig auf dem Spielfeld: hat sich der Boden geändert? */
 			if (spielfeld && !imFenster && tx >= 1 && tx <= 23 && ty >= 1 && ty <= 23 && SichtBereich) {
 				const uint16_t *g = FelderSprite[SichtBereich[tx - 1][ty - 1].Feld < MaxSprites ? SichtBereich[tx - 1][ty - 1].Feld : 0]; unsigned char gb[32];
 				for (j = 0; j < 16; j++) { gb[2 * j] = (unsigned char)(g[j] >> 8); gb[2 * j + 1] = (unsigned char)g[j]; }
-				if (Suchen(mz_crc32(0, gb, 32)) == Boden[ty][tx]) continue;
+				{ const FarbEintrag *u = Suchen(mz_crc32(0, gb, 32)); if (u && u->durch) u = NULL; if (u == Boden[ty][tx]) continue; }
 			} else continue;
 		}
-		memcpy(Bits[ty][tx], k, 32); Boden[ty][tx] = NULL;
+		memcpy(Bits[ty][tx], k, 32); Boden[ty][tx] = NULL; DurchDa[ty][tx] = 0;
 		if (bildOrt && TabZahl) e = Suchen(mz_crc32(0, k, 32));
 		if (!e) { ZweifarbigZeichnen(p, FZ.zeile, (int)eb, k, 1, 0); Art[ty][tx] = 1; continue; }
 		Art[ty][tx] = 2;
@@ -127,7 +128,7 @@ void FarbeZeichnen(const AnzeigeZiel *bild, int alles, int spielfeld)
 			unten = Suchen(mz_crc32(0, gb, 32));
 			if (unten && unten->durch) unten = NULL;
 		}
-		Boden[ty][tx] = unten;                  /* ohne Boden prüft der nächste Durchgang nicht nach */
+		Boden[ty][tx] = unten; DurchDa[ty][tx] = spielfeld && !imFenster && tx >= 1 && tx <= 23 && ty >= 1 && ty <= 23;
 		PlanarZeichnen(p, FZ.zeile, (int)eb, Gemischt(e, unten, imFenster ? 0 : Grau));      /* ohne Boden: im Fenster auf weißem Papier, sonst auf Dunkelgrau */
 	}
 }

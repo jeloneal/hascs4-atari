@@ -55,6 +55,7 @@ build/atari/hascs4.prg: $(filter-out build/atari/plattform/probe.o,$(O:%=build/a
 build/atari/hascs%.prg: plattform/starter.S
 	@mkdir -p $(@D); $(MGCC) -nostdlib -nostartfiles -s -DFARBEN='"$*"' $< -o $@
 build/pc/engine/Graphics.o build/atari/engine/Graphics.o: plattform/leinwand_schnell.inc
+build/pc/plattform/sicht.o build/atari/plattform/sicht.o: plattform/sicht_alles.inc
 
 # Prüfprogramm der Kopierroutinen (werkzeuge/pruefe.py leinwand)
 LT = $(filter-out engine/Graphics.o plattform/probe.o,$(O))

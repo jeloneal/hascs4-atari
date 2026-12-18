@@ -5,6 +5,7 @@
 #include "Global.h"
 #include "anzeige.h"
 #include "kachel.h"
+#include "farbe_anzeige.h"
 
 /* Was dieses File zuletzt auf einer Kachel gezeichnet hat: die Nummer und
    ob ueberhaupt (0: muss gezeichnet werden, 1: normal, 2: umgedreht). */
@@ -18,14 +19,19 @@ static const uint16_t *__attribute__((always_inline)) BildDerNummer(unsigned n)
 	if (n < 256) return FelderSprite[n < MaxSprites ? n : 0];
 	if (n < 512) { i = n - 256; return MonsterSprite[i < MaxSprites ? i : 0]; }
 	if (n < 1024) { i = n - 512; return SystemSprite[i < MaxSprites ? i : 0]; }
-	return SystemSprite[0];
+	n -= ErinnertBild;                                /* Erinnertes: das Bild des Feldes, die Farbausgabe daempft es */
+	return n < MaxSprites ? FelderSprite[n] : SystemSprite[0];
 }
+
+/* Wie die Farbausgabe die Kachel zeigt (farbe_anzeige.h) */
+#define Stufe(n) ((n) >= ErinnertBild ? StufeErinnert : (n) == 513 ? StufeUnbekannt : StufeNormal)
 
 void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 {
 	unsigned x, y, schritt, zl = z->zeile, span = SichtLichtSpan;
 	unsigned char *p;
 	const unsigned char *uf = SichtUmgedrehtFeld();
+	int farbe = FarbeAktiv();
 
 	if (alles) memset(gezielt, 0, sizeof gezielt);   /* jede Kachel ist wieder faellig */
 
@@ -52,6 +58,7 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 				KachelZeichnen(p, zl, BildDerNummer(n), inv);
 				gem[y] = n;
 				gez[y] = (unsigned char)(inv + 1);
+				if (farbe) FarbeStufeSetzen(y + 1, x + 1, inv ? StufeNormal : Stufe(n), 1);
 			}
 		} else {
 			unsigned long m = 0;     /* gezeichnete Kacheln dieser Spalte als Bits, Marken erst nach der Schleife (dort kosten sie nichts) */
@@ -69,7 +76,10 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 				gez[y] = (unsigned char)(inv + 1);
 				m |= 1UL << y;
 			}
-			if (m) for (y = 0; y < 23; y++) if (m >> y & 1) KachelFaellig(y + 1, x + 1);
+			if (m) for (y = 0; y < 23; y++) if (m >> y & 1) {
+				KachelFaellig(y + 1, x + 1);
+				if (farbe) FarbeStufeSetzen(y + 1, x + 1, gez[y] == 2 ? StufeNormal : Stufe(gem[y]), 0);
+			}
 		}
 	}
 }
@@ -85,5 +95,5 @@ void WeltVergessen(const KachelRechteck *r)
 	sy2 = r->y2 > 23 ? 23 : r->y2;
 	for (x = sx1; x <= sx2; x++)
 		for (y = sy1; y <= sy2; y++)
-			gezielt[x - 1][y - 1] = 0;
+			{ gezielt[x - 1][y - 1] = 0; FarbeStufeSetzen(y, x, StufeNormal, 1); }      /* darunter stand ein Fenster: auf jeden Fall neu */
 }

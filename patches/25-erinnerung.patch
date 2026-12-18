@@ -1,0 +1,77 @@
+diff -ru a/engine/Global.c b/engine/Global.c
+--- a/engine/Global.c	2026-12-18 20:44:16.228260016 +0100
++++ b/engine/Global.c	2026-12-18 20:44:16.229672928 +0100
+@@ -831,6 +831,10 @@
+ 	   auch das Erinnerte. Das gedaempfte Gedaechtnis zeichnet der
+ 	   Kachel-Renderer. */
+ 	Nummer = (zustand == SichtSichtbar && n) ? cels[n - 1] : 513;
++#ifdef SPARSAM
++	if (ErinnerungZeigen && zustand == SichtErinnert && n)
++		Nummer = ErinnertBild + cels[n - 1];
++#endif
+ 	if (Nummer != OldScreen[x][y]) {
+ 		/* Gezeichnet wird die Kachel von der Kachelebene; hier wird
+ 		   nur festgehalten, welches Bild dort steht -- daran haengt,
+diff -ru a/engine/Global.h b/engine/Global.h
+--- a/engine/Global.h	2026-12-18 20:44:16.228431147 +0100
++++ b/engine/Global.h	2026-12-18 20:44:16.230554803 +0100
+@@ -1098,6 +1098,16 @@
+ int  MonsterAggressiv(unsigned status);
+ 
+ extern unsigned **OldScreen;
++#ifdef SPARSAM
++/* Patch 25: bekannte, gerade nicht sichtbare Felder gedaempft zeigen (nur in Farbe).
++   In OldScreen stehen sie als ErinnertBild + Feldnummer. ErinnerungAn ist der
++   Schalter, ErinnerungZeigen sagt, ob es gerade gilt (plattform/anzeige.c). */
++#define ErinnertBild 1024
++extern int ErinnerungAn, ErinnerungZeigen;
++void ErinnerungSetzen(int an);
++int ErinnerungFarbe(void);              /* ist das Spiel farbig, gibt es also den Schalter? */
++void SichtAllesSetzen(void);
++#endif
+ 
+ /* allgemeine Variablen ***************************************************/
+ 
+diff -ru a/engine/Spieler.c b/engine/Spieler.c
+--- a/engine/Spieler.c	2026-12-18 20:44:16.228553754 +0100
++++ b/engine/Spieler.c	2026-12-18 20:44:16.230217380 +0100
+@@ -70,6 +70,7 @@
+ 
+ static int DiskScreen()
+ {
++	unsigned erinnerung = 0, zeile = ErinnerungFarbe() ? 2 : 0;      /* Atari: der Schalter nur in Farbe (patches/25) */
+ 	unsigned sound, hunger, grafik, voll, export, load, save, quit, x;
+ 
+ 	/* HASCS I/II games use text IDs #130#-#135# for save confirmation,
+@@ -90,7 +91,7 @@
+ 	   oben Platz hat und Laden, Speichern, Beenden und Zurueck auf
+ 	   denselben Kacheln bleiben -- Zurueck auf 15,15. */
+ 	/* Atari: ohne "Neue Grafik" und "Vollbild", das Fenster vier Zeilen kürzer */
+-	NewScreen(8, 3, 24, 17, " HASCS IV ");
++	NewScreen(8, 3, 24, 17 + zeile, " HASCS IV ");
+ 	/* Wo "Kluge Monster" stand (die Monster sind immer klug, Lew Palm
+ 	   2026-10-17), steht der Hunger (Lew Palm, 2026-10-16): an wie im
+ 	   Original, aus kostet ein Zug keine Nahrung. Ein Literal, kein Spiel
+@@ -118,14 +119,20 @@
+ 	/* Die Spielstaende als Datei (Lew Palm, 2026-10-15): hier nur
+ 	   hinaus -- hinein kommen sie in der Titelmaske, bevor ein Held
+ 	   laeuft. Es speichert vorher, damit der Stand von jetzt mitgeht. */
+-	export = AddObject(2, 14, 20, 1, TexteEnglisch ? "      Export" : "    Exportieren",
++	if (zeile) {
++		erinnerung = AddObject(2, 14, 20, 1, TexteEnglisch ? "   Show explored" : "  Bekanntes zeigen",
++		                       BigText|Outlined|Selectable);
++		if (ErinnerungAn) SetFlagSelected(erinnerung, 1);
++	}
++	export = AddObject(2, 14 + zeile, 20, 1, TexteEnglisch ? "      Export" : "    Exportieren",
+ 	                   BigText|Outlined|Exit);
+-	AddObject(2, 15, 20, 1, (char *)HascsVersion(), Centered);
++	AddObject(2, 15 + zeile, 20, 1, (char *)HascsVersion(), Centered);
+ 	DrawScreen();
+ 	x = HandleScreen();
+ 	SoundAusgabe = GetFlagSelected(sound) != 0;
+ 	Hunger = GetFlagSelected(hunger) != 0;
+ 	(void)grafik; (void)voll;
++	if (zeile) ErinnerungSetzen(GetFlagSelected(erinnerung) != 0);
+ 	if (x == load) {
+ 		char selected[22];
+ 		if (ShowSaveBrowser(FALSE, selected, sizeof selected)

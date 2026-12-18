@@ -25,7 +25,8 @@ static unsigned char Offen[23][23];                   /* muss noch gezeichnet we
 static unsigned Steht[23][23];                        /* Nummer + 4096 * umgedreht, wie zuletzt gezeigt */
 
 static unsigned Nummer(void) { unsigned a = Z(40); return a == 0 ? 1024 + Z(500) : a == 1 ? 160 + Z(96) : a == 2 ? 416 + Z(96) : a == 3 ? 672 + Z(352) : a < 15 ? Z(160) : a < 28 ? 256 + Z(160) : 512 + Z(160); }
-static const uint16_t *Bild(unsigned n) { SpriteType *b = n < 256 ? FelderSprite : n < 512 ? MonsterSprite : SystemSprite; unsigned i = n < 256 ? n : n < 512 ? n - 256 : n < 1024 ? n - 512 : 0; return b[i < MaxSprites ? i : 0]; }
+static const uint16_t *Bild(unsigned n) { if (n >= ErinnertBild && n - ErinnertBild < MaxSprites) return FelderSprite[n - ErinnertBild];      /* Erinnertes (patches/25): das Bild des Feldes */
+	SpriteType *b = n < 256 ? FelderSprite : n < 512 ? MonsterSprite : SystemSprite; unsigned i = n < 256 ? n : n < 512 ? n - 256 : n < 1024 ? n - 512 : 0; return b[i < MaxSprites ? i : 0]; }
 static unsigned Jetzt(unsigned x, unsigned y) { return OldScreen[x][y] + (SichtUmgedrehtAm(x, y) ? 4096 : 0); }
 /* Zwei verschiedene Nummern mit demselben (Ersatz-)Bild: ob das eine Aenderung ist, laesst der Auftrag offen, also kommt es nicht vor. */
 static void Setze(unsigned x, unsigned y, unsigned n)

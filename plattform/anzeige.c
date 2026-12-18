@@ -34,6 +34,18 @@ void AnzeigeSpielordner(const char *ordner)
 {
 	Palette = FarbeLaden(ordner);
 	if (Palette) BildschirmPalette(Palette);
+	{ FILE *f = fopen("DUNKEL.INF", "r"); ErinnerungAn = f == NULL; if (f) fclose(f); }
+	ErinnerungZeigen = Palette != NULL && ErinnerungAn;
+}
+/* Bekanntes gedämpft zeigen (patches/25): an, solange es im Programmordner keine DUNKEL.INF gibt; der Schalter im Systemmenü legt sie an oder löscht sie, so bleibt die Wahl. */
+int ErinnerungAn = 1, ErinnerungZeigen;
+int ErinnerungFarbe(void) { return Palette != NULL; }
+void ErinnerungSetzen(int an)
+{
+	if (an == ErinnerungAn) return;
+	ErinnerungAn = an; ErinnerungZeigen = an && Palette;
+	if (an) remove("DUNKEL.INF"); else { FILE *f = fopen("DUNKEL.INF", "w"); if (f) { fputs("Bekanntes nicht zeigen\n", f); fclose(f); } }
+	SichtAllesSetzen();
 }
 /* Zwei Zeilen mittig auf leerem Schirm, sofort: für die Wartezeit beim Suchen und Laden der Spiele, solange noch kein Fenster steht. Danach wird alles neu gezeichnet. */
 static void Zeile(unsigned zy, const char *t)

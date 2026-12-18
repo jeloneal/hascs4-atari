@@ -253,7 +253,7 @@ static void SichtNummerPruefen(unsigned x, unsigned y, unsigned nr)
 	unsigned c[MaxSceneCels], n;
 	unsigned char z;
 	n = SceneCels(x, y, c, MaxSceneCels, &z);
-	if (((z == SichtSichtbar && n) ? c[n - 1] : 513) != nr) {
+	if (((z == SichtSichtbar && n) ? c[n - 1] : (ErinnerungZeigen && z == SichtErinnert && n) ? ErinnertBild + c[n - 1] : 513) != nr) {
 		fprintf(stderr, "SichtAllesSetzen: %u,%u gibt %u statt %u\n", x, y, nr,
 		        (z == SichtSichtbar && n) ? c[n - 1] : 513);
 		abort();
@@ -272,107 +272,14 @@ static void SichtNummerPruefen(unsigned x, unsigned y, unsigned nr)
    xok/yok sind dieselben Bits wie das frühere f = fx[x] | (fy[y] << 2)
    und der Test (f & 0xF) == 0xA, je Achse einmal gerechnet; die Achsen
    kommen aus SichtAchsenNeu, das SichtKopieren im selben Zug gerechnet hat. */
-void SichtAllesSetzen(void)
-{
-	unsigned m = MaxSichtmal2 + 1, r = MaxSichtweite, x, y, k, yokAlle = 1;
-	unsigned char xok[m], yok[m];        /* Spalte/Zeile: Feld ohne Wiederholung im Level */
-	int w = (int)LevelBreite + 1, h = (int)LevelHoehe + 1;
-	int ox = LvlCyclic && NahtOffenX, oy = LvlCyclic && NahtOffenY;
-
-	SichtAchsenNeu();
-	if (!Umgezeichnet || UmgezeichnetM < m * m) {
-		free(Umgezeichnet);
-		Umgezeichnet = malloc((size_t)m * m * sizeof *Umgezeichnet);
-		if (!Umgezeichnet) {
-			Error("Kein Speicher für die gezeichneten Kacheln", 0);
-			return;   /* Error geht nicht zurück; nur der Analyser halber */
-		}
-		UmgezeichnetM = m * m;
-	}
-	for (k = 0; k < m; k++) {
-		int d = (int)k - (int)r;
-		int wx = (int)Spieler.x + d, wy = (int)Spieler.y + d;
-		unsigned fx = (ox && (d < -((w - 1) / 2) || d > w / 2))
-		          | (ox || (wx >= 0 && wx <= (int)LevelBreite)) << 1;
-		unsigned fy = (oy && (d < -((h - 1) / 2) || d > h / 2))
-		          | (oy || (wy >= 0 && wy <= (int)LevelHoehe)) << 1;
-		xok[k] = (fx & 3) == 2;   /* Bit 1: im Level, Bit 0: Wiederholung */
-		yok[k] = (fy & 3) == 2;
-		if (!yok[k]) yokAlle = 0;
-	}
-	k = 0;                        /* Zaehler fuer die gemerkten Kacheln */
-	for (x = 0; x < m; x++) {
-		LevelTyp *spalte = SichtBereich[x];
-		unsigned *alt = OldScreen[x];
-		unsigned xo = xok[x];
-		unsigned okx = xo && yokAlle;   /* Spalte und alle Zeilen im Level */
-		unsigned xl = SichtAx[x], xwelt = xo && xl < CapBreite;
-		for (y = 0; y < m; y++) {
-			if (x == r && y == r) {
-				SetNewSprite(x, y);
-				continue;
-			}
-			/* nicht Wiederholung, im Level. okx steht fast immer
-			   (zyklische Level laufen immer um, und in der
-			   Levelmitte liegt jede Zeile im Level): dann bleibt
-			   je Kachel nur ein Test auf okx, und der Lastzugriff
-			   auf yok[] entfaellt. Die Nummern stehen in zwei
-			   Zweigen: der heiße (unbekannt) vergleicht 513
-			   direkt gegen OldScreen, ohne es in ein Register zu
-			   laden. */
-			if ((okx || (xo && yok[y])) && (LevelBekannt & spalte[y].Spezial)) {
-				unsigned yl = SichtAy[y], mo;
-				unsigned nr;
-				BITSET s = spalte[y].Spezial;
-				nr = spalte[y].Feld;
-				if (LevelGegenstand & s) {
-					nr = GegenSpriteNummer(&Gegenstand[FindGegenstand(xl, yl)]);
-				}
-				if ((LevelMonster & s) && (mo = FindMonster(xl, yl))) {
-					if (MonsterUnsichtbar & ~Monster[mo].Spezial) {
-						nr = 256 + Monster[mo].Typ;
-					}
-				}
-				if (xwelt && yl < CapHoehe) {
-					/* Der Kopien-Eintrag traegt das Kartenbit vom
-					   Level-Stand vor dem Strahlen; das Strahlen
-					   setzt nur andere Bits (Spieler, Bekannt),
-					   also sagt Bit 5 hier dasselbe wie Level.
-					   Hat das Level das Bit schon, entfaellt
-					   das Schreiben. */
-					if (!(spalte[y].Spezial & LevelKarte)) {
-						Level[xl][yl].Spezial |= LevelKarte;
-					}
-				}
-#ifndef __MINT__
-				SichtNummerPruefen(x, y, nr);
-#endif
-				if (nr != alt[y]) {
-					Umgezeichnet[k++] = (unsigned short)((x << 8) | y);
-					alt[y] = nr;
-				}
-			} else {
-#ifndef __MINT__
-				SichtNummerPruefen(x, y, 513);
-#endif
-				if (alt[y] != 513) {
-					Umgezeichnet[k++] = (unsigned short)((x << 8) | y);
-					alt[y] = 513;
-				}
-			}
-		}
-	}
-	/* Erst wenn alle Nummern stehen: die aufgeschobenen Aufrufe von
-	   UmgedrehtLoeschen je geaenderter Kachel. BildGeaendert einmal
-	   am Schluss: es setzt nur die Schmutzig-Marker, und die sagen
-	   dasselbe Bild, ob zwanzigmal oder einmal. */
-	if (k) {
-		unsigned short *uz = Umgezeichnet;
-		for (x = 0; x < k; x++) {
-			unsigned v = uz[x];
-			SichtUmgedrehtWeg(v >> 8, v & 255);
-		}
-		BildGeaendert();
-	}
-}
+/* Der Rumpf steht in sicht_alles.inc und wird zweimal eingebunden: ohne und mit Erinnertem (Patch 25). Als eingebettete Funktion mit
+   einer Konstanten war die Fassung ohne Erinnertes mit gcc 4.6 um 3-5 % langsamer als vorher. */
+#define SICHT_NAME AllesOhne
+#include "sicht_alles.inc"
+#undef SICHT_NAME
+#define SICHT_NAME AllesMit
+#define SICHT_ERINNERT
+#include "sicht_alles.inc"
+#undef SICHT_NAME
+void SichtAllesSetzen(void) { if (ErinnerungZeigen) AllesMit(); else AllesOhne(); }
 #endif

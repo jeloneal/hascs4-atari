@@ -130,6 +130,13 @@ https://github.com/jeloneal/hascs4-atari, lokal `~/hascs4-atari`: bereinigter Ab
   Geprüft: 74 Läufe (alle Skripte, 30 Zufallsverläufe mit Dialogen, schwarzweiß und 8 Ebenen) mit 21.060 Bildern Byte für Byte gleich, `make vergleich` gleich, Löschprobe PC alt/neu/Hatari gleich.
   Profil des Vorspanns: `PROFIL_AB=7` bei `profil.py` (Zahl in PROFIL.INF, Standard 8 wie bisher). LIESMICH.TXT bricht jetzt bei 76 Spalten um (`paket.py`).
 - **Angabe zum Backport (18.12.2026, Nutzerwunsch):** `patches/24-angabe-backport.patch` setzt unter die Ersteller (CopyrightAusgeben) „HASCS IV TT/Falcon © 2026 Alexander Jelonek“; zwei Zeilen, der Block belegt jetzt sieben der acht Meldungszeilen.
+- **Bekanntes bleibt sichtbar (18.12.2026, Nutzerwunsch), nur in Farbe:** Felder mit `LevelKarte`, die der Held gerade nicht sieht, erscheinen gedämpft, ohne Gegenstände und Monster (`SichtErinnert`, wie der Kachelrenderer von HASCS IV).
+  `OldScreen` trägt dafür `ErinnertBild` (1024) + Feldnummer (`patches/25-erinnerung.patch`, `sicht.c`, Rumpf in `sicht_alles.inc` zweimal eingebunden: als eingebettete Funktion war die Fassung ohne Erinnertes mit gcc 4.6 3–5 % langsamer).
+  `welt.c` meldet je Kachel eine Stufe (`FarbeStufeSetzen`), `farbe_anzeige.c` baut das gedämpfte Bild beim ersten Gebrauch und hebt es am Farbeintrag auf (256 bzw. 128 Bytes): 256 Farben über eine Farbtabelle fast ohne Farbton, 16 Farben jeder zweite Punkt schwarz.
+  Schalter „Bekanntes zeigen“ im Systemmenü (nur in Farbe), gemerkt über `DUNKEL.INF` im Programmordner. Schwarzweiß unverändert.
+  Dabei behoben: Unbekanntes ist jetzt ganz schwarz (vorher schienen durch die Striche des Unbekannt-Bilds die Farben des verborgenen Bodens), und durchsichtige Bilder auf einem Feld ohne Farbbild behielten ihren grauen Kasten, auch wenn der Held weiterging (`KeinBoden`; `tests/farbe_ref.inc` berichtigt).
+  Geprüft: 75 Läufe mit 14.982 Bildern (schwarzweiß gleich; in Farbe weicht nur ab, was vorher unbekannt war, dazu die grauen Kästen), `make vergleich` gleich, `make pruefe` für farbe_anzeige, welt und sicht MATCH.
+  Zug (takt.py) Falcon 256 Farben vorher / Schalter aus / an: Grab 94 / 80 / 86, Eritra 114 / 113 / 114, Flut 104 / 106 / 109 ms; 16 Farben an 83 / 108 / 103; TT Farbe an 41 / 53 / 51 ms; rund 5–13 KB weniger frei.
 
 ## Vorlage für die Anzeige
 `~/hascs-original/hascs3-c-2012`: C-Portierung von HASCS III 1.43 (Lew Palm und Peter Backes, 2012, SDL 1, GPL 3 oder neuer, öffentlich als `rattacresh/hascs` auf GitHub), der Vorläufer von HASCS IV. 14 von 16 geprüften Modulen übersetzen unverändert für den 68030,

@@ -31,7 +31,7 @@ const AnzeigeZiel *AnzeigeBild(void);
 ### What to draw
 The engine keeps two things per view tile (x, y from 0 to 22), and you read them, you never change them:
 - `OldScreen[x][y]` (Global.h): the number of the picture that belongs there.
-  Below 256: `FelderSprite[number]`. Below 512: `MonsterSprite[number - 256]`. Below 1024: `SystemSprite[number - 512]`. 1024 and above: `SystemSprite[0]`. If the index within a bank is not below `MaxSprites` (160), use index 0 of that bank.
+  Below 256: `FelderSprite[number]`. Below 512: `MonsterSprite[number - 256]`. Below 1024: `SystemSprite[number - 512]`. 1024 and above: `SystemSprite[0]` (since 2026-12-18, patches/25: `FelderSprite[number - 1024]` if that index is below `MaxSprites`, a remembered field). If the index within a bank is not below `MaxSprites` (160), use index 0 of that bank.
 - `SichtUmgedrehtAm(x, y)`: not 0 if the tile is shown inverted (every point flipped).
 
 View tile (x, y) is drawn at screen tile (x + 1, y + 1), so its first point line is line (y + 1) * 16 and it starts at byte (x + 1) * 2 of the line.
