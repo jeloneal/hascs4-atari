@@ -23,6 +23,7 @@ Auf einem echten Falcon läuft das Spiel mit Farbe und Ton (erster Test Dezember
 - `plattform/` alles Eigene für den Atari: Anzeige, Farbe, Eingabe, Ton, Starter, Prüfstand.
 - `werkzeuge/`, `tests/` Bauen und Starten in Hatari, Vergleich PC gegen Atari, Eingabeskripte, Umrechnung der Farbbilder.
 - `aufgaben/` Aufträge und Prüfer für das lokale Sprachmodell, das große Teile der Atari-Anzeige geschrieben hat.
+- `CHANGELOG.md` was sich von Veröffentlichung zu Veröffentlichung geändert hat.
 - `NOTES.md` Arbeitsnotizen mit Befunden und Messwerten (Messwerte aus dem Emulator).
 - Nicht enthalten: die Spieldateien. Sie stammen aus der Sammlung von HASCS IV.
 

@@ -27,7 +27,7 @@ Erste Aufgabe `leinwand`: Prüfer mit vier absichtlichen Fehlern getestet, schli
 **Messwerte:** `make messen ANLASS="…"` (2 bis 4 min) hängt Zugzeiten, Größe und freien Speicher an `messwerte.jsonl` an, nach jeder gelösten Aufgabe einmal. Titel einer Aufgabe im Dashboard: `titel` in `aufgaben/<id>.toml`.
 
 ## Öffentliches Repo (seit 2026-12-11)
-https://github.com/jeloneal/hascs4-atari, lokal `~/hascs4-atari`: bereinigter Abzug mit frischer Historie (Nutzerentscheidung), dieses Repo bleibt privat und Arbeitsrepo. Übertragen: `werkzeuge/oeffentlich.sh "Nachricht"` (ohne Nachricht nur Probelauf). Ersetzt die Adresse der HASCS-IV-Testfassung (Lews Wunsch: nicht frei im Netz) und Heimnetz-Adressen, setzt `werkzeuge/oeffentlich/README.md` und COPYING ein, bricht bei verbotenen Angaben ab. GPL: vor jeder Weitergabe des Ports (auch Testpakete) erst übertragen.
+https://github.com/jeloneal/hascs4-atari, lokal `~/hascs4-atari`: bereinigter Abzug mit frischer Historie (Nutzerentscheidung), dieses Repo bleibt privat und Arbeitsrepo. Vor jeder Übertragung oben in `CHANGELOG.md` einen Eintrag aus Spielersicht ergänzen (das Skript prüft es). Übertragen: `werkzeuge/oeffentlich.sh "Nachricht"` (ohne Nachricht nur Probelauf). Ersetzt die Adresse der HASCS-IV-Testfassung (Lews Wunsch: nicht frei im Netz) und Heimnetz-Adressen, setzt `werkzeuge/oeffentlich/README.md` und COPYING ein, bricht bei verbotenen Angaben ab. GPL: vor jeder Weitergabe des Ports (auch Testpakete) erst übertragen.
 
 ## Befunde
 - **Stand 08.12.2026 abends:** Logik läuft auf Falcon und TT (Hatari) mit 4 MB ohne FPU; HASCS I (Eritra), II (Große Flut) und III (Grab) gleich wie auf dem PC, 4 Skripte, 312 Zustände. Noch keine Anzeige, keine echte Eingabe, kein Ton, nichts auf echter Hardware.
