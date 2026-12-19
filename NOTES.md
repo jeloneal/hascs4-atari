@@ -149,6 +149,9 @@ https://github.com/jeloneal/hascs4-atari, lokal `~/hascs4-atari`: bereinigter Ab
   Dabei behoben: Unbekanntes ist jetzt ganz schwarz (vorher schienen durch die Striche des Unbekannt-Bilds die Farben des verborgenen Bodens), und durchsichtige Bilder auf einem Feld ohne Farbbild behielten ihren grauen Kasten, auch wenn der Held weiterging (`KeinBoden`; `tests/farbe_ref.inc` berichtigt).
   Geprüft: 75 Läufe mit 14.982 Bildern (schwarzweiß gleich; in Farbe weicht nur ab, was vorher unbekannt war, dazu die grauen Kästen), `make vergleich` gleich, `make pruefe` für farbe_anzeige, welt und sicht MATCH.
   Zug (takt.py) Falcon 256 Farben vorher / Schalter aus / an: Grab 94 / 80 / 86, Eritra 114 / 113 / 114, Flut 104 / 106 / 109 ms; 16 Farben an 83 / 108 / 103; TT Farbe an 41 / 53 / 51 ms; rund 5–13 KB weniger frei.
+- **Systemmenü geordnet (19.12.2026, Nutzerwunsch, `patches/29-schalter-mittig.patch`):** „Bekanntes zeigen“ steht direkt unter „Hunger“ und „Sound“, alle Knöpfe des Menüs sind punktgenau mittig (Texte ohne Einzug über `OhneEinzug`, ungerade Buchstabenzahl: `FelderHalbRechts` schiebt die Zeile um acht Punkte).
+  Geprüft in Hatari: Menü auf Falcon in Farbe und TT schwarzweiß, Sound per Tastatur geschaltet; `make vergleich` GLEICH, `pruefe fenster` MATCH. Tastenfolge fürs Foto: `hand.py GRAB falcon "1 l e w s28 s28 s28 s1 s1 s1 foto"`. Auf echtem Falcon vom Nutzer bestätigt (19.12.2026).
+- **NVDI bringt dem Spiel kein Tempo (19.12.2026):** NVDI beschleunigt VDI-Aufrufe, der Port zeichnet aber alles selbst direkt in den Bildspeicher; aus dem System kommen nur Mauszeiger (Line-A) und Moduswechsel.
 
 ## Vorlage für die Anzeige
 `~/hascs-original/hascs3-c-2012`: C-Portierung von HASCS III 1.43 (Lew Palm und Peter Backes, 2012, SDL 1, GPL 3 oder neuer, öffentlich als `rattacresh/hascs` auf GitHub), der Vorläufer von HASCS IV. 14 von 16 geprüften Modulen übersetzen unverändert für den 68030,

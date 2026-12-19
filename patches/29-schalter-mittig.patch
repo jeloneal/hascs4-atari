@@ -1,0 +1,161 @@
+diff -ru a/engine/Graphics.c b/engine/Graphics.c
+--- a/engine/Graphics.c	2026-12-19 15:46:46.968767753 +0100
++++ b/engine/Graphics.c	2026-12-19 15:46:46.987571220 +0100
+@@ -599,6 +599,27 @@
+ 	}
+ }
+ 
++#ifdef SPARSAM
++/* Patch 29: eine Zeile aus w Kacheln um acht Punkte nach rechts, links kommt Weiss herein.
++   So steht ein Wort mit ungerader Buchstabenzahl genau in der Mitte eines Knopfs. */
++void FelderHalbRechts(unsigned x, unsigned y, unsigned w)
++{
++	assert(w && x + w <= RasterBreite && y < RasterHoehe);
++	Ziel((int)x, (int)y, (int)(x + w - 1), (int)y);
++	JEDE_LEINWAND(L) {
++		unsigned i, j;
++		for (j = 0; j < 16; j++)
++			for (i = 2 * w; i-- > 0; ) {
++				unsigned char *z = LwByte(L, (int)(2 * x + i), (int)(y * 16 + j));
++				unsigned char *q = i ? LwByte(L, (int)(2 * x + i - 1), (int)(y * 16 + j)) : NULL;
++				if (z) *z = q ? *q : 0;
++			}
++		KachelnUngueltigPixel(L, (int)(x * 16), (int)(y * 16), (int)(w * 16), 16);
++	}
++	Schmutzig(x, y, x + w - 1, y);
++}
++#endif
++
+ void OutlineBar(unsigned x1, unsigned y1, unsigned x2, unsigned y2)
+ {
+ 	assert(x1<RasterBreite && y1 < RasterHoehe
+diff -ru a/engine/Graphics.h b/engine/Graphics.h
+--- a/engine/Graphics.h	2026-12-19 15:46:46.951133328 +0100
++++ b/engine/Graphics.h	2026-12-19 15:46:46.987058037 +0100
+@@ -283,6 +283,9 @@
+ 
+ /* ein Spritefeld invertieren */
+ void InvertFeld(unsigned x, unsigned y);
++#ifdef SPARSAM
++void FelderHalbRechts(unsigned x, unsigned y, unsigned w);      /* Patch 29 */
++#endif
+ 
+ void OutlineBar(unsigned x1, unsigned y1, unsigned x2, unsigned y2);
+ /* umrahmt das Rechteck mit einer oder zwei Linien */
+diff -ru a/engine/Screen.c b/engine/Screen.c
+--- a/engine/Screen.c	2026-12-19 15:46:46.949626472 +0100
++++ b/engine/Screen.c	2026-12-19 15:55:07.054045050 +0100
+@@ -295,11 +295,22 @@
+ 		   schiebt den Text nach links. */
+ 		if (Centered & DScreen.Obj[i].Flags)
+ 			PrintAt(ox + DScreen.Obj[i].w / 2
+-			        - Utf8Length(DScreen.Obj[i].Text) / 2,
++			        - (Utf8Length(DScreen.Obj[i].Text)
++#ifdef SPARSAM
++			           + (((Selectable|Exit) & DScreen.Obj[i].Flags) != 0)
++#endif
++			          ) / 2,
+ 			        oy, DScreen.Obj[i].Text);
+ 		else
+ 			PrintAt(ox, oy , DScreen.Obj[i].Text);
+ 		TextMode = 0;
++#ifdef SPARSAM
++		/* Patch 29: mittige Knoepfe und Schalter genau mittig, auch bei ungerader Buchstabenzahl
++		   (oben auf die ganze Kachel abgerundet gesetzt) */
++		if ((Centered & DScreen.Obj[i].Flags) && ((Selectable|Exit) & DScreen.Obj[i].Flags)
++		 && ((DScreen.Obj[i].w - Utf8Length(DScreen.Obj[i].Text)) & 1))
++			FelderHalbRechts(ox, oy, DScreen.Obj[i].w);
++#endif
+ 	} else {
+ 		if (Centered & DScreen.Obj[i].Flags)
+ 			PrintAt(2 * ox + DScreen.Obj[i].w
+diff -ru a/engine/Spieler.c b/engine/Spieler.c
+--- a/engine/Spieler.c	2026-12-19 15:46:46.950459644 +0100
++++ b/engine/Spieler.c	2026-12-19 15:55:07.054785050 +0100
+@@ -68,6 +68,18 @@
+ static void SpielSpeichern(void);
+ static void SpeichernMelden(void);
+ 
++/* Atari (patches/29): ein Menuetext aufgeloest (HASCS III: #130# ...) und ohne die Leerzeichen,
++   mit denen er eingerueckt war -- die Knoepfe setzen ihn selbst in die Mitte. */
++static char *OhneEinzug(const char *s, char *r, size_t size)
++{
++	size_t n;
++	TextAufloesen(s, r, size);
++	n = strspn(r, " ");
++	memmove(r, r + n, strlen(r + n) + 1);
++	for (n = strlen(r); n && r[n - 1] == ' '; ) r[--n] = '\0';
++	return r;
++}
++
+ static int DiskScreen()
+ {
+ 	unsigned erinnerung = 0, zeile = ErinnerungFarbe() ? 2 : 0;      /* Atari: der Schalter nur in Farbe (patches/25) */
+@@ -75,17 +87,18 @@
+ 
+ 	/* HASCS I/II games use text IDs #130#-#135# for save confirmation,
+ 	   not menu labels. Use hardcoded German text for those games. */
+-	char *txt_load  = Rules.MenuLoad;
+-	char *txt_save  = Rules.MenuSave;
+-	char *txt_quit  = Rules.MenuQuit;
+-	char *txt_back  = Rules.MenuBack;
++	char t[5][81];
++	char *txt_load  = OhneEinzug(Rules.MenuLoad, t[0], sizeof t[0]);
++	char *txt_save  = OhneEinzug(Rules.MenuSave, t[1], sizeof t[1]);
++	char *txt_quit  = OhneEinzug(Rules.MenuQuit, t[2], sizeof t[2]);
++	char *txt_back  = OhneEinzug(Rules.MenuBack, t[3], sizeof t[3]);
+ 	/* The sound toggle is this port's own addition -- the original menu has
+ 	   five entries (130 load, 131 save, 132 quit, 133 print dialogs, 134
+ 	   back) and no sound switch. #135# is therefore defined by no game in
+ 	   any of the three generations, and asking for it drew an empty,
+ 	   inverted black bar where the label belongs. The word is the same in
+ 	   German and English, so one literal serves every version. */
+-	char *txt_sound = Rules.MenuSound;
++	char *txt_sound = OhneEinzug(Rules.MenuSound, t[4], sizeof t[4]);
+ 
+ 	/* Eine Zeile hoeher und eine laenger als frueher, damit der Schalter
+ 	   oben Platz hat und Laden, Speichern, Beenden und Zurueck auf
+@@ -97,16 +110,21 @@
+ 	   Original, aus kostet ein Zug keine Nahrung. Ein Literal, kein Spiel
+ 	   kennt eine Nummer dafuer (Fallgrube 28); das Wort ist in beiden
+ 	   Sprachen dasselbe. */
+-	hunger = AddObject(2, 2, 20, 1, "     Hunger", BigText|Outlined|Selectable);
++	hunger = AddObject(2, 2, 20, 1, "Hunger", BigText|Outlined|Selectable|Centered);
+ 	if (Hunger) SetFlagSelected(hunger, 1);
+-	sound = AddObject(2, 4, 20, 1, txt_sound, BigText|Outlined|Selectable);
++	sound = AddObject(2, 4, 20, 1, txt_sound, BigText|Outlined|Selectable|Centered);
+ 	if (SoundAusgabe) SetFlagSelected(sound, 1);
+-	load = AddObject(2, 6, 20, 1, txt_load, BigText|Outlined|Exit);
++	if (zeile) {                                    /* Atari: die drei Schalter beieinander (patches/29) */
++		erinnerung = AddObject(2, 6, 20, 1, TexteEnglisch ? "Show explored" : "Bekanntes zeigen",
++		                       BigText|Outlined|Selectable|Centered);
++		if (ErinnerungAn) SetFlagSelected(erinnerung, 1);
++	}
++	load = AddObject(2, 6 + zeile, 20, 1, txt_load, BigText|Outlined|Exit|Centered);
+ 	save = 0;
+ 	if (LvlCanSave)
+-		save = AddObject(2, 8, 20, 1, txt_save, BigText|Outlined|Exit);
+-	quit = AddObject(2, 10, 20, 1, txt_quit, BigText|Outlined|Exit);
+-	ScreenZurueck(AddObject(2, 12, 20, 1, txt_back, BigText|Outlined|Exit));
++		save = AddObject(2, 8 + zeile, 20, 1, txt_save, BigText|Outlined|Exit|Centered);
++	quit = AddObject(2, 10 + zeile, 20, 1, txt_quit, BigText|Outlined|Exit|Centered);
++	ScreenZurueck(AddObject(2, 12 + zeile, 20, 1, txt_back, BigText|Outlined|Exit|Centered));
+ 	/* Kirchners Grafik (F1, im Spiel o) auch ohne Tastatur: am Handy
+ 	   gibt es kein F1 (Lew Palm, 2026-10-17). An heisst die neue. Ein
+ 	   Literal, wie die beiden Schalter darueber -- kein Spiel kennt
+@@ -119,13 +137,8 @@
+ 	/* Die Spielstaende als Datei (Lew Palm, 2026-10-15): hier nur
+ 	   hinaus -- hinein kommen sie in der Titelmaske, bevor ein Held
+ 	   laeuft. Es speichert vorher, damit der Stand von jetzt mitgeht. */
+-	if (zeile) {
+-		erinnerung = AddObject(2, 14, 20, 1, TexteEnglisch ? "   Show explored" : "  Bekanntes zeigen",
+-		                       BigText|Outlined|Selectable);
+-		if (ErinnerungAn) SetFlagSelected(erinnerung, 1);
+-	}
+-	export = AddObject(2, 14 + zeile, 20, 1, TexteEnglisch ? "      Export" : "    Exportieren",
+-	                   BigText|Outlined|Exit);
++	export = AddObject(2, 14 + zeile, 20, 1, TexteEnglisch ? "Export" : "Exportieren",
++	                   BigText|Outlined|Exit|Centered);
+ 	AddObject(2, 15 + zeile, 20, 1, (char *)HascsVersion(), Centered);
+ 	DrawScreen();
+ 	x = HandleScreen();
