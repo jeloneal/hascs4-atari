@@ -23,6 +23,8 @@ static const uint16_t *__attribute__((always_inline)) BildDerNummer(unsigned n)
 	return n < MaxSprites ? FelderSprite[n] : SystemSprite[0];
 }
 
+/* Erinnertes auf dem Schwarzweiß-Schirm: jeder zweite Punkt schwarz, wie in den 16 Farben */
+static void __attribute__((noinline)) Rastern(unsigned char *p, unsigned zl) { KachelRastern(p, zl); }
 /* Wie die Farbausgabe die Kachel zeigt (farbe_anzeige.h) */
 #define Stufe(n) ((n) >= ErinnertBild ? StufeErinnert : (n) == 513 ? StufeUnbekannt : StufeNormal)
 
@@ -59,6 +61,7 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 				gem[y] = n;
 				gez[y] = (unsigned char)(inv + 1);
 				if (farbe) FarbeStufeSetzen(y + 1, x + 1, inv ? StufeNormal : Stufe(n), 1);
+				else if (n >= ErinnertBild && !inv) Rastern(p, zl);
 			}
 		} else {
 			unsigned long m = 0;     /* gezeichnete Kacheln dieser Spalte als Bits, Marken erst nach der Schleife (dort kosten sie nichts) */
@@ -72,6 +75,7 @@ void WeltZeichnen(const AnzeigeZiel *z, int alles, const KachelRechteck *frei)
 					continue;                         /* Fenster deckt zu: bleibt faellig */
 
 				KachelZeichnen(p, zl, BildDerNummer(n), inv);
+				if (n >= ErinnertBild && !inv && !farbe) Rastern(p, zl);
 				gem[y] = n;
 				gez[y] = (unsigned char)(inv + 1);
 				m |= 1UL << y;

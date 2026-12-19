@@ -66,6 +66,7 @@ const unsigned char *FarbeLaden(const char *ordner)
 static const FarbEintrag *Suchen(uint32_t h)
 {
 	unsigned lo = 0, hi = TabZahl;
+	if (h == 0x32ee875aUL) return NULL;      /* Ecke des Fensterrahmens, siehe farbe_anzeige.c */
 	while (lo < hi) { unsigned m = (lo + hi) / 2; if (Tab[m].hash < h) lo = m + 1; else hi = m; }
 	return lo < TabZahl && Tab[lo].hash == h ? &Tab[lo] : NULL;
 }

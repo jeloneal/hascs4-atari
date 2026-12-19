@@ -50,5 +50,9 @@ void AnzeigeSpielordner(const char *ordner);           /* das Spiel ist geladen:
 const unsigned char *AnzeigePalette(void);              /* die Farben des Spiels im Farbmodus, sonst NULL */
 void AnzeigeZeigerZeigen(int x, int y);                /* der Mauszeiger, schwarzweiß oder farbig */
 void AnzeigeZeigerWeg(void);
+extern int FeldFrage, FeldNah;                         /* auswahl.c: Marken über dem Spielfeld, solange das Spiel nach einem Feld fragt; liegen unter dem Zeiger */
+void AuswahlZeigen(int x, int y);
+void AuswahlWeg(void);
+int AuswahlAnders(int x, int y);                       /* steht der Rahmen um ein anderes Feld als das unter x, y? */
 void AnzeigePcFarbe(int ebenen);                        /* nur PC: Farbschirm im Speicher (HASCS_FARBE) */                             /* ab jetzt auf den echten Bildschirm (nur Atari) */
 #endif

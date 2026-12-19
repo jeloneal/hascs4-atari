@@ -28,6 +28,13 @@ static inline void __attribute__((always_inline)) KachelZeichnen(unsigned char *
 		}
 }
 
+/* Jeden zweiten Punkt einer gezeichneten Kachel schwarz: matt auf dem Schwarzweiß-Schirm */
+static inline void KachelRastern(unsigned char *p, unsigned zl)
+{
+	unsigned j;
+	for (j = 0; j < 8; j++, p += 2 * zl) { *(uint16_t *)p |= 0xAAAA; *(uint16_t *)(p + zl) |= 0x5555; }
+}
+
 /* Eine Textzelle von 8x16 Punkten. p: ihr erstes Byte (jede Adresse), g: 16 Bytes, zum Beispiel von GlyphFor() (Graphics.h). GlyphFor gibt immer denselben
    Puffer zurück: erst malen, dann das nächste Zeichen holen. Eine Textzelle ist eine halbe Kachel breit. */
 static inline void __attribute__((always_inline)) ZelleZeichnen(unsigned char *p, unsigned zl, const unsigned char *g)

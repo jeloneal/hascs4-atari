@@ -15,7 +15,8 @@
 #include "Anzeige.h"
 #include "third_party/miniz/miniz.h"
 
-typedef struct { uint32_t hash; int durch; uint16_t *planar; uint32_t maske[16]; uint16_t *dunkel; } FarbEintrag;      /* planar: 16 * ebenen Worte; maske: je Maske wortweise verdoppelt (m * 0x10001), für die 32-Bit-Rechnung in MischZeichnen */
+#include "untergrund.inc"
+typedef struct FarbEintrag { uint32_t hash; int durch; uint16_t *planar; uint32_t maske[16]; uint16_t *dunkel; const struct FarbEintrag *eigen; unsigned char ug; } FarbEintrag;      /* planar: 16 * ebenen Worte; maske: je Maske wortweise verdoppelt (m * 0x10001), für die 32-Bit-Rechnung in MischZeichnen */
 
 /* Die 32 Bytes einer Kachel als 16 Big-Endian-Worte (die Byteschrift des Bildes selbst, über die FARBE.DAT hascht).
    Auf dem Atari (großer Rechner) liefert ein Wortladen genau diesen Wert, auf dem kleinendischen PC werden die
@@ -37,7 +38,7 @@ typedef struct { uint32_t hash; int durch; uint16_t *planar; uint32_t maske[16];
 typedef uint32_t __attribute__((may_alias)) Lang;
 static FarbEintrag *Tab; static unsigned TabZahl; static uint16_t *TabPlanar;
 static FarbZiel FZ; static int FarbeAn;
-static unsigned char Pal16[16][3], Pal256[256][3]; static int Grau = 1;      /* Farbe unter durchsichtigen Bildern außerhalb von Spielfeld und Fenstern: die dem Dunkelgrau (60,60,60) nächste */
+static unsigned char Pal16[16][3], Pal256[256][3]; static int Grau = 1, Hell;      /* Farbe unter durchsichtigen Bildern außerhalb von Spielfeld und Fenstern: die dem Dunkelgrau (60,60,60) nächste */
 /* Was auf jeder Kachel steht: die 32 Bytes des Schwarzweiß-Bilds zuletzt als 16 Big-Endian-Worte fortlaufend im
    Speicher (Vergleich und Kopie gehen dann über gespeicherten Speicher, nicht über 16 weit zerstreute Zeilen),
    dazu der zuletzt für diese Bytes gefundene Eintrag (e; gueltig, wenn da — derselbe Inhalt ergibt immer denselben
@@ -69,6 +70,14 @@ void FarbeFreigeben(void) { unsigned i; for (i = 0; i < TabZahl; i++) free(Tab[i
 
 /* FARBE16.DAT (4 Ebenen) bzw. FARBE256.DAT (8 Ebenen) aus dem Ordner des Spiels (werkzeuge/farbe.py): die Bilder liegen dort schon in Ebenen,
    wie im Farbschirm, und werden Eintrag für Eintrag gelesen, ohne Umrechnen. Liefert die Palette (16 oder 256 Farben, je drei Bytes) oder NULL. */
+static const FarbEintrag *Suchen(uint32_t h);
+/* Die der Farbe r, g, b nächste der Palette */
+static int Naechste(const unsigned char *pal, unsigned n, int r, int g, int b)
+{
+	long best = -1; unsigned i; int f = 0;
+	for (i = 0; i < n; i++) { long dr = pal[3 * i] - r, dg = pal[3 * i + 1] - g, db = pal[3 * i + 2] - b, d2 = dr * dr + dg * dg + db * db; if (best < 0 || d2 < best) { best = d2; f = (int)i; } }
+	return f;
+}
 const unsigned char *FarbeLaden(const char *ordner)
 {
 	char pfad[300]; FILE *f; unsigned char kopf[8], e[6 + 32 + 256]; unsigned i, j, n, eb = (unsigned)FZ.ebenen, groesse = 6 + 32 + 32 * eb;
@@ -90,13 +99,27 @@ const unsigned char *FarbeLaden(const char *ordner)
 	}
 	fclose(f);
 	TabZahl = n;
-	{ long best = -1; for (i = 0; i < (1u << eb); i++) { long dr = pal[3 * i] - 60, dg = pal[3 * i + 1] - 60, db = pal[3 * i + 2] - 60, d2 = dr * dr + dg * dg + db * db; if (best < 0 || d2 < best) { best = d2; Grau = (int)i; } } }
+	{       /* Objekt-Felder: Art und eigener Boden (untergrund.inc); beide Listen sind nach Hash geordnet */
+		unsigned u = 0;
+		for (i = 0; i < n; i++) {
+			while (u < sizeof UgTabelle / sizeof *UgTabelle && UgTabelle[u].bild < Tab[i].hash) u++;
+			if (u == sizeof UgTabelle / sizeof *UgTabelle) break;
+			if (UgTabelle[u].bild != Tab[i].hash) continue;
+			Tab[i].ug = UgTabelle[u].art; Tab[i].eigen = UgTabelle[u].boden ? Suchen(UgTabelle[u].boden) : NULL;
+			if (Tab[i].eigen && Tab[i].eigen->durch) Tab[i].eigen = NULL;
+		}
+	}
+	Grau = Naechste(pal, 1u << eb, 60, 60, 60); Hell = Naechste(pal, 1u << eb, 205, 195, 170);
 	return pal;
 }
 
+/* Die linke untere Ecke eines Fensterrahmens hat in der Sammlung von HASCS IV ein Farbbild (ein Stück Holz), als einziges Stück des Rahmens.
+   HASCS IV zeigt diesen Rahmen in Farbe nicht, bei uns stand dort ein fremdes Symbol: die Ecke bleibt zweifarbig wie der übrige Rahmen. */
+#define RahmenEcke 0x32ee875aUL
 static const FarbEintrag *Suchen(uint32_t h)
 {
 	unsigned lo = 0, hi = TabZahl;
+	if (h == RahmenEcke) return NULL;
 	while (lo < hi) { unsigned m = (lo + hi) / 2; if (Tab[m].hash < h) lo = m + 1; else hi = m; }
 	return lo < TabZahl && Tab[lo].hash == h ? &Tab[lo] : NULL;
 }
@@ -340,32 +363,107 @@ static void BoNeu(int spielfeld)
 	for (ty = 0; ty < 25; ty++) for (tx = 0; tx < 40; tx++) BoBits[ty][tx] = (unsigned char)(spielfeld && BildOrt(tx, ty));
 }
 
+/* Der Farbeintrag des Feldes f. Je Bild einmal am Inhalt nachgesehen (FelderSprite kann mit dem Level wechseln), danach gemerkt. */
+static const FarbEintrag *FeldE[MaxSprites]; static unsigned FeldStand[MaxSprites], BildNr = 1;
+static const FarbEintrag *FeldEintrag(unsigned f)
+{
+	uint16_t gb[16] __attribute__((aligned(4))); const uint16_t *g; unsigned j;
+	if (f >= MaxSprites) f = 0;
+	if (FeldStand[f] == BildNr) return FeldE[f];
+	g = FelderSprite[f];
+	for (j = 0; j < 16; j++) gb[j] = *g++;
+	FeldStand[f] = BildNr;
+	return FeldE[f] = MerkSuchen(gb);
+}
+/* Der Boden unter einem Objekt-Feld mit durchsichtigem Bild (Fackelständer, Truhe, Busch), vereinfacht nach UntergrundVon in SceneRender.c von HASCS IV:
+   Was wächst, steht auf seinem eigenen Boden. Was zur Wand gehört, hat die Wand links und rechts oder oben und unten, sonst die häufigste daneben.
+   Alles andere steht auf dem eigenen Boden, wenn er daneben liegt, sonst auf dem häufigsten begehbaren Nachbarn (Gleichstand: oben, links, rechts, unten),
+   dann auf dem der Nachbarobjekte, zuletzt auf dem eigenen. NULL: kein Objekt der Liste oder kein Boden bekannt. x, y: Sichtkachel 0..22. */
+static const signed char Nachbar[4][2] = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } };
+static const FarbEintrag *NachbarBoden(int x, int y, int wand, int weiter)
+{
+	const FarbEintrag *k[4], *best = NULL; unsigned i, j, z, bz = 0; int nx, ny;
+	for (i = 0; i < 4; i++) {
+		unsigned f;
+		k[i] = NULL; nx = x + Nachbar[i][0]; ny = y + Nachbar[i][1];
+		if (nx < 0 || nx > 22 || ny < 0 || ny > 22) continue;
+		f = SichtBereich[nx][ny].Feld;
+		if (f >= MaxSprites || !(FeldBegehbar & Felder[f].Spezial) != wand || ((FeldWasser | FeldLava) & Felder[f].Spezial)) continue;
+		k[i] = FeldEintrag(f);
+		if (k[i] && (k[i]->durch || k[i]->ug)) k[i] = NULL;
+	}
+	if (wand) { if (k[1] && k[1] == k[2]) return k[1]; if (k[0] && k[0] == k[3]) return k[0]; }
+	for (i = 0; i < 4; i++) {
+		if (!k[i]) continue;
+		for (z = j = 0; j < 4; j++) z += k[j] == k[i];
+		if (z > bz) { bz = z; best = k[i]; }
+	}
+	if (!best && weiter) for (i = 0; i < 4 && !best; i++) {
+		const FarbEintrag *e;
+		nx = x + Nachbar[i][0]; ny = y + Nachbar[i][1];
+		if (nx < 0 || nx > 22 || ny < 0 || ny > 22) continue;
+		e = FeldEintrag(SichtBereich[nx][ny].Feld);
+		if (e && (e->ug & 1) && !(e->ug & 2) == !wand) best = NachbarBoden(nx, ny, wand, 0);
+	}
+	return best;
+}
+static const FarbEintrag *ObjektBoden(const FarbEintrag *e, int x, int y)
+{
+	const FarbEintrag *u; unsigned i;
+	if (!(e->ug & 1)) return NULL;
+	if (e->ug & 4 && e->eigen) return e->eigen;
+	if (!(e->ug & 2) && e->eigen) for (i = 0; i < 4; i++) {
+		int nx = x + Nachbar[i][0], ny = y + Nachbar[i][1];
+		if (nx >= 0 && nx <= 22 && ny >= 0 && ny <= 22 && FeldEintrag(SichtBereich[nx][ny].Feld) == e->eigen) return e->eigen;
+	}
+	u = NachbarBoden(x, y, (e->ug & 2) != 0, 1);
+	return u ? u : e->eigen;
+}
+/* Boden der Spielfeldkachel und der Schlüssel dazu für GrundFeld: die Feldnummer, bei durchsichtigem Feldbild mit FeldObjekt (dann hängt der Boden an den
+   Nachbarn, und der schnelle Vergleich mit der Feldnummer soll nicht greifen). */
+#define FeldObjekt 0x8000u
+static const FarbEintrag *GrundVon(unsigned ty, unsigned tx, unsigned *schluessel)
+{
+	unsigned f = SichtBereich[tx - 1][ty - 1].Feld; const FarbEintrag *u = FeldEintrag(f);
+	*schluessel = f;
+	if (u && u->durch) { *schluessel = f | FeldObjekt; u = ObjektBoden(u, (int)tx - 1, (int)ty - 1); }
+	return u;
+}
+
 /* Hat sich der Boden (Feldnummer unter einem durchsichtigen Bild) seit dem letzten Durchgang geaendert?
    1: Boden wie gemerkt, Kachel darf uebersprungen werden; 0: neu zeichnen. Dieselbe Feldnummer wie zuletzt heißt dasselbe Bild
    (FelderSprite ändert sich nur beim Laden eines Spiels, und dann läuft FarbeLaden mit FarbeFreigeben). */
 static int __attribute__((noinline)) BodenGleich(unsigned ty, unsigned tx, int spielfeld, int imFenster)
 {
-	unsigned f, j; uint16_t gb[16] __attribute__((aligned(4))); const uint16_t *g;
+	unsigned f, s; const FarbEintrag *u;
 	if (!(spielfeld && !imFenster && tx >= 1 && tx <= 23 && ty >= 1 && ty <= 23 && SichtBereich)) return 1;
 	f = SichtBereich[tx - 1][ty - 1].Feld;
 	if (f == GrundFeld[ty][tx]) return 1;
-	g = FelderSprite[f < MaxSprites ? f : 0];
-	for (j = 0; j < 16; j++) gb[j] = *g++;
-	{ const FarbEintrag *u = MerkSuchen(gb); if (!u || u->durch) u = &KeinBoden; if (u == Boden[ty][tx]) { GrundFeld[ty][tx] = f; return 1; } }
-	return 0;
+	u = GrundVon(ty, tx, &s); if (!u) u = &KeinBoden;
+	if (u != Boden[ty][tx] || (u != &KeinBoden && (s | GrundFeld[ty][tx]) & FeldObjekt && s != GrundFeld[ty][tx])) return 0;      /* ohne Boden steht auch kein Feldbild darunter */
+	GrundFeld[ty][tx] = s;
+	return 1;
 }
 
 /* Boden unter einer durchsichtigen Kachel nachschlagen (seltener Pfad: kein Gemerktes oder Feldnummer geaendert).
    Eigene Funktion: der eingebaute KachelNeu-Rumpf soll kein 32-Byte-Array und keine Schleife mitschleppen. */
 static const FarbEintrag * __attribute__((noinline)) BodenNeu(unsigned ty, unsigned tx)
 {
-	unsigned f = SichtBereich[tx - 1][ty - 1].Feld; uint16_t gb[16] __attribute__((aligned(4)));
-	const uint16_t *g = FelderSprite[f < MaxSprites ? f : 0]; const FarbEintrag *unten; unsigned j;
-	for (j = 0; j < 16; j++) gb[j] = *g++;
-	unten = MerkSuchen(gb);
-	if (unten && unten->durch) unten = NULL;
-	GrundFeld[ty][tx] = f;
+	unsigned s; const FarbEintrag *unten = GrundVon(ty, tx, &s);
+	GrundFeld[ty][tx] = s;
 	return unten;
+}
+
+static void MischZeichnen(unsigned char *p, unsigned zeile, int eb, const FarbEintrag *oben, const FarbEintrag *unten, unsigned grund);
+/* Ein Monster oder Gegenstand auf einem Objekt-Feld (der Held im Gebüsch): erst das Feld auf seinem Boden, dann das Bild darüber. */
+static void __attribute__((noinline)) UeberObjekt(unsigned char *ps, unsigned eb, const FarbEintrag *e, const FarbEintrag *feld, const FarbEintrag *unten)
+{
+	unsigned j, p;
+	MischZeichnen(ps, FZ.zeile, (int)eb, feld, unten, (unsigned)Grau);
+	for (j = 0; j < 16; j++, ps += FZ.zeile) for (p = 0; p < eb; p++) {
+		uint16_t m = (uint16_t)e->maske[j], w = (uint16_t)BildWort(ps + 2 * p);
+		SchirmWort(ps + 2 * p, (e->planar[j * eb + p] & m) | (w & ~m));
+	}
 }
 
 /* Zweifarbig für andere Ebenen als 4 und 8 (allgemeine Farbkachel): Bildworte in Byteseton umformen und
@@ -425,13 +523,31 @@ static void DunkelBauen(uint16_t *aus, const FarbEintrag *e, const uint16_t *k, 
 	}
 }
 
+static void StufeBauen(const FarbEintrag *e, unsigned eb)
+{
+	uint16_t *neu;
+	if (e->dunkel || !(neu = malloc(16 * eb * 2))) return;
+	DunkelBauen(neu, e, NULL, eb); ((FarbEintrag *)e)->dunkel = neu;
+}
 /* Eine erinnerte oder unbekannte Kachel. Das gedämpfte Bild wird einmal gebaut und am Eintrag aufgehoben (256 bzw. 128 Bytes). */
-static void __attribute__((noinline)) StufeZeichnen(unsigned char *ps, unsigned eb, int stufe, const FarbEintrag *e, const uint16_t *k)
+static void __attribute__((noinline)) StufeZeichnen(unsigned char *ps, unsigned eb, int stufe, const FarbEintrag *e, const uint16_t *k, const FarbEintrag *unten)
 {
 	static uint16_t einmal[16 * 8]; const uint16_t *pl = einmal; unsigned j;
 	if (stufe == StufeUnbekannt) {
 		for (j = 0; j < 16; j++, ps += FZ.zeile) { memset(ps, 0, 2 * eb); SchirmWort(ps, 0xFFFF); }
 		return;
+	}
+	if (stufe == StufeHell) {
+		/* Die Knopfbilder sind schwarz mit Löchern, ihr Grau ist der Grund dahinter: für einen Knopf, der geht, ist er hell. */
+		if (!e) { if (eb == 8) ZweifarbigStand8(ps, FZ.zeile, k); else ZweifarbigStand4(ps, FZ.zeile, k); }
+		else if (e->durch) MischZeichnen(ps, FZ.zeile, (int)eb, e, NULL, (unsigned)Hell);
+		else if (eb == 8) PlanarZeichnen8(ps, FZ.zeile, e->planar); else PlanarZeichnen4(ps, FZ.zeile, e->planar);
+		return;
+	}
+	if (unten) {      /* Objekt auf seinem Boden, beide gedämpft */
+		static FarbEintrag o, u;
+		StufeBauen(e, eb); StufeBauen(unten, eb);
+		if (e->dunkel && unten->dunkel) { o = *e; o.planar = e->dunkel; u.planar = unten->dunkel; MischZeichnen(ps, FZ.zeile, (int)eb, &o, &u, 0); return; }
 	}
 	if (e && e->dunkel) pl = e->dunkel;
 	else {
@@ -458,7 +574,9 @@ static void __attribute__((noinline)) StufeZeichnen(unsigned char *ps, unsigned 
 		else { e_ = MerkSuchen(t_->b); t_->e = e_; t_->da = 1; } \
 	} \
 	else if (!gleich_) t_->da = 0;           /* Inhalt hat sich geaendert: gemerkter Eintrag ist ungueltig */ \
-	if (spielfeld_ && !imFenster_ && FarbeStufe[ty_][tx_]) { StufeZeichnen(ps_, eb_, FarbeStufe[ty_][tx_], e_, t_->b); Art[ty_][tx_] = 2; break; } \
+	if (spielfeld_ && !imFenster_ && FarbeStufe[ty_][tx_]) { \
+		if (FarbeStufe[ty_][tx_] == StufeErinnert && e_ && e_->durch && (tx_) >= 1 && (tx_) <= 23 && (ty_) >= 1 && (ty_) <= 23 && SichtBereich) { unten_ = BodenNeu(ty_, tx_); Boden[ty_][tx_] = unten_ ? unten_ : &KeinBoden; } \
+		StufeZeichnen(ps_, eb_, FarbeStufe[ty_][tx_], e_, t_->b, unten_); Art[ty_][tx_] = 2; break; } \
 	if (!e_) { \
 		if (eb_ == 4) { ZweifarbigStand4(ps_, FZ.zeile, t_->b); Art[ty_][tx_] = 1; break; } \
 		if (eb_ == 8) { ZweifarbigStand8(ps_, FZ.zeile, t_->b); Art[ty_][tx_] = 1; break; } \
@@ -471,6 +589,7 @@ static void __attribute__((noinline)) StufeZeichnen(unsigned char *ps, unsigned 
 		if (SichtBereich[(tx_) - 1][(ty_) - 1].Feld == GrundFeld[ty_][tx_] && altBoden_) unten_ = altBoden_ == &KeinBoden ? NULL : altBoden_; \
 		else unten_ = BodenNeu(ty_, tx_); \
 		Boden[ty_][tx_] = unten_ ? unten_ : &KeinBoden; \
+		if (GrundFeld[ty_][tx_] & FeldObjekt) { const FarbEintrag *feld_ = FeldEintrag(GrundFeld[ty_][tx_] & ~FeldObjekt); if (feld_ != e_ && unten_) { UeberObjekt(ps_, eb_, e_, feld_, unten_); break; } } \
 	} \
 	/* außerhalb des Spielfelds bleibt Boden NULL: dort prueft der nächste Durchgang nicht nach */ \
 	MischZeichnen(ps_, FZ.zeile, (int)eb_, e_, unten_, imFenster_ ? 0 : Grau); \
@@ -525,6 +644,7 @@ void FarbeZeichnen(const AnzeigeZiel *bild, int alles, int spielfeld)
 	const unsigned char *bor;
 	unsigned zlb = bild->zeile;
 	if (!FarbeAn) return;
+	BildNr++;
 	if (spielfeld != BoSpielfeld || AnzeigeTitel != BoTitel) BoNeu(spielfeld);
 	if (alles) memset(Art, 0, sizeof Art);
 	for (ty = 0; ty < 25; ty++) {

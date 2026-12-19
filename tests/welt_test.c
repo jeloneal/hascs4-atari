@@ -38,7 +38,7 @@ static void Setze(unsigned x, unsigned y, unsigned n)
 static void SollKachel(unsigned x, unsigned y)
 {
 	const uint16_t *b = Bild(OldScreen[x][y]); int inv = SichtUmgedrehtAm(x, y), j;
-	for (j = 0; j < 16; j++) { unsigned v = inv ? (unsigned)(~b[j] & 0xFFFF) : b[j]; unsigned char *p = Soll + RAND + ((y + 1) * 16 + j) * T.zeile + (x + 1) * 2; p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
+	for (j = 0; j < 16; j++) { unsigned v = inv ? (unsigned)(~b[j] & 0xFFFF) : OldScreen[x][y] >= ErinnertBild ? b[j] | (j & 1 ? 0x5555u : 0xAAAAu) : b[j]; unsigned char *p = Soll + RAND + ((y + 1) * 16 + j) * T.zeile + (x + 1) * 2; p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
 }
 static int Vergleiche(int nr, const char *was, int alles, const KachelRechteck *f)
 {

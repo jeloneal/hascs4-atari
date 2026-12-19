@@ -13,7 +13,7 @@ endif
 # Logik und Fensterleinwand aus HASCS IV; Anzeige, SceneRender, System, Font, Satz, Spielwahl, Karte, Puppet, Sound und Flaechen ersetzt plattform/
 ENGINE = Charakter Charset Dialog DialogIR Disk DiskV1 Game GameScanner Global Magic Monster MonsterWerte Native Output Rucksack RulesDialog Screen Spieler Start V2Dialog Weg \
 	GameMenu Version Layout Formular Zeilensatz Graphics Image Austausch Sound
-EIGEN = system_kern ersatz eingabe_skript zustand profil sicht welt rahmen werte meldungen fenster spielwahl tastatur zeiger farbkachel farbzeiger farbe_anzeige ton eingabe_atari austausch_hinweis anzeige bildschirm probe
+EIGEN = system_kern ersatz eingabe_skript zustand profil sicht welt rahmen werte meldungen fenster spielwahl tastatur zeiger farbkachel farbzeiger farbe_anzeige auswahl ton eingabe_atari austausch_hinweis anzeige bildschirm probe
 DRITTE = third_party/cjson/cJSON third_party/miniz/miniz
 C_ALLE = -std=gnu99 -DOHNE_SDL_TON -DDIALOG_HISTORY_MAX=200 -funsigned-char -fno-common -DOHNE_PNG -DMINIZ_NO_STDIO -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -Iplattform/inc -Iplattform -Ibuild/engine -Ibuild/engine/third_party
 # SPARSAM: Effekte weglassen, die der Atari nicht zeigt (patches 09, 10). `make VOLL=1 pc` baut zum Vergleich die volle Fassung.
@@ -56,6 +56,7 @@ build/atari/hascs%.prg: plattform/starter.S
 	@mkdir -p $(@D); $(MGCC) -nostdlib -nostartfiles -s -DFARBEN='"$*"' $< -o $@
 build/pc/engine/Graphics.o build/atari/engine/Graphics.o: plattform/leinwand_schnell.inc
 build/pc/plattform/sicht.o build/atari/plattform/sicht.o: plattform/sicht_alles.inc
+build/pc/plattform/farbe_anzeige.o build/atari/plattform/farbe_anzeige.o: plattform/untergrund.inc
 
 # Prüfprogramm der Kopierroutinen (werkzeuge/pruefe.py leinwand)
 LT = $(filter-out engine/Graphics.o plattform/probe.o,$(O))

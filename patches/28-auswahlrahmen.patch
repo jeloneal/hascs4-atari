@@ -1,0 +1,38 @@
+diff -ru a/engine/Spieler.c b/engine/Spieler.c
+--- a/engine/Spieler.c	2026-12-19 10:38:56.328580737 +0100
++++ b/engine/Spieler.c	2026-12-19 10:38:56.329669172 +0100
+@@ -335,13 +335,18 @@
+ #undef r
+ }
+ 
++/* Atari-Port (patches/28): waehrend der Frage nach einem Feld rahmt die Anzeige
++   das Feld unter der Maus (plattform/auswahl.c); FeldNah: nur Nachbarfelder. */
++extern int FeldFrage, FeldNah;
+ static int GetButton(unsigned *ref_x, unsigned *ref_y)
+ {
+ #define x (*ref_x)
+ #define y (*ref_y)
+ 	BITSET m;
+ 	char ch;
++	FeldFrage = FeldNah ? 2 : 1; FeldNah = 0;
+ 	WaitInput(&x, &y, &m, &ch, -1); x = x / 16; y = y / 16;
++	FeldFrage = 0;
+ 	if (ch != '\0') {
+ 		x = MaxSichtweite; y = MaxSichtweite;
+ 		if (ch == '1') {x--; y++;}
+@@ -1095,6 +1100,7 @@
+ 	case 14: /* Zauberschluessel: eine Tuer dieser Art geht auf */
+ 	case 15: /* Zauberschloss: eine Tuer dieser Art geht zu */
+ 		BeginOutput(); Print("#644#");
++		FeldNah = 1;
+ 		if (GetButton(&i, &j) && Near(i, j)
+ 		 && (LevelParameter & Level[i][j].Spezial)) {
+ 			unsigned pi = FindParameter(i, j);
+@@ -1932,6 +1938,7 @@
+ {
+ 	unsigned fx, fy;
+ 	OutputText(TexteEnglisch ? "Where do you search?" : "Wo suchst du?");
++	FeldNah = 1;
+ 	if (GetButton(&fx, &fy) && Near(fx, fy)
+ 	 && LevelSichtUmrechnung(fx, fy, vx, vy))
+ 		return MausRechts | MausSicht | MausSuchen;

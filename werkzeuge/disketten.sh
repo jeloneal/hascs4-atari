@@ -22,7 +22,8 @@ leer() { # $1 Image, $2 Name
 D1="$Z/HASCS4_1.ST"; leer "$D1" HASCS4_1
 for f in HASCS4.PRG HASCS16.PRG HASCS256.PRG LIESMICH.TXT; do mcopy -i "$D1" "$Q/$f" ::/HASCS4/; done
 mcopy -i "$D1" -s "$Q/monster" ::/HASCS4/
-mcopy -i "$D1" -s "$Q/SPIELE/GRAB" ::/HASCS4/SPIELE/
+mmd -i "$D1" ::/HASCS4/SPIELE/GRAB
+find "$Q/SPIELE/GRAB" -mindepth 1 -maxdepth 1 ! -name HASCSEDI.PRG -exec mcopy -i "$D1" -s {} ::/HASCS4/SPIELE/GRAB/ \;      # Kirchners Editor: zum Spielen nicht nötig, 110 KB; im Zip ist er dabei
 
 D2="$Z/HASCS4_2.ST"; leer "$D2" HASCS4_2
 mcopy -i "$D2" -s "$Q/SPIELE/ERITRA" "$Q/SPIELE/FLUT" ::/HASCS4/SPIELE/
@@ -33,7 +34,7 @@ for d in "$D1" "$D2"; do printf '%s: ' "$(basename "$d")"; mdir -i "$d" -/ :: | 
 R="$Z/rueck"; mkdir -p "$R"
 mcopy -i "$D1" -s ::/HASCS4 "$R/"
 mcopy -i "$D2" -s -n ::/HASCS4/SPIELE "$R/HASCS4/"
-diff -r "$Q" "$R/HASCS4" && echo "Gegenprobe: gleich"
+diff -r -x HASCSEDI.PRG "$Q" "$R/HASCS4" && echo "Gegenprobe: gleich (ohne HASCSEDI.PRG)"
 rm -rf "$R"
 python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED); [z.write(f, f.split('/')[-1]) for f in sys.argv[2:]]" "$B/build/hascs4-disketten.zip" "$D1" "$D2" "$Q/LIESMICH.TXT"
 echo "fertig: $Z/HASCS4_1.ST, $Z/HASCS4_2.ST, $B/build/hascs4-disketten.zip"

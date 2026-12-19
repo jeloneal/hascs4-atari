@@ -1,0 +1,41 @@
+diff -ru a/engine/Global.c b/engine/Global.c
+--- a/engine/Global.c	2026-12-19 09:59:44.236539088 +0100
++++ b/engine/Global.c	2026-12-19 09:59:44.237795538 +0100
+@@ -867,6 +867,9 @@
+ {
+ #define Sprite (*ref_Sprite)
+ 	int x, y;
++#ifdef SPARSAM
++	if (FlaecheSchnell(x0, y0, x1, y1, &Sprite)) return;
++#endif
+ 	for (x = x0; x <= x1; x++)
+ 		for (y = y0; y <= y1; y++)
+ 			SetSprite(x, y, &Sprite);
+diff -ru a/engine/Graphics.h b/engine/Graphics.h
+--- a/engine/Graphics.h	2026-12-19 09:59:44.236762300 +0100
++++ b/engine/Graphics.h	2026-12-19 09:59:44.237187983 +0100
+@@ -170,6 +170,10 @@
+ typedef SpriteType SpriteArrayType[MaxSprites];
+ 
+ extern SpriteArrayType FelderSprite, MonsterSprite, SystemSprite, GegenSprite;
++/* Atari-Port (patches/27, plattform/leinwand_schnell.inc): eine ganze Textzeile bzw. Kachelflaeche in das offene Fenster,
++   Ergebnis wie SetChar je Zeichen und SetSprite je Kachel. 0: geht hier nicht, der Aufrufer nimmt den alten Weg. */
++int TextZeileSchnell(unsigned x, unsigned y, const char *s, unsigned maxx, unsigned *ende);
++int FlaecheSchnell(int x0, int y0, int x1, int y1, SpriteType *sprite);
+ 
+ /* Welches Bild auf einer Kachel steht: bank 0 Felder, 1 Monster, 2 System,
+    3 Gegenstaende, -1 keins (Zeichen, Muster, umgedreht). */
+diff -ru a/engine/Output.c b/engine/Output.c
+--- a/engine/Output.c	2026-12-19 09:59:44.236671033 +0100
++++ b/engine/Output.c	2026-12-19 09:59:44.237444349 +0100
+@@ -196,6 +196,10 @@
+ static void BWStringOut(char *s)
+ {
+ 	unsigned i = 0;
++#ifdef SPARSAM
++	if (TextMode == 0 && CharOut == BWOut && !TextfensterVerworfen()
++	 && TextZeileSchnell(cx, cy, s, MaxX, &cx)) return;
++#endif
+ 	while (i <= HIGH(s) && s[i] != '\0') {
+ 		size_t len;
+ 		CharOut(Utf8Codepoint(s + i, &len));

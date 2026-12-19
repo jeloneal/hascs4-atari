@@ -448,3 +448,65 @@ void ScrollUp(unsigned x, unsigned y, unsigned w, unsigned h)
 	}
 	Schmutzig(x, y, x + w - 1, y + h - 1);
 }
+
+/* Eine Textzeile ab Zelle (x, y) ins offene Fenster, dasselbe Ergebnis wie SetMonoChar für jedes Zeichen (patches/27). Nur wenn die
+   ganze Zeile im Fenster liegt, kein Rückschritt darin vorkommt und der alte Schirm nicht mitgeschrieben wird; sonst 0 und nichts getan.
+   Die Zeichen des eingebauten Satzes kommen direkt aus GegenSprite: je Zeile ein Wort, hohes Byte das gerade Zeichen. */
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define ZSATZ(ch) ((const unsigned char *)&GegenSprite[(ch) >> 1][0] + ((ch) & 1))
+#else
+#define ZSATZ(ch) ((const unsigned char *)&GegenSprite[(ch) >> 1][0] + (((ch) & 1) ^ 1))
+#endif
+int TextZeileSchnell(unsigned x, unsigned y, const char *s, unsigned maxx, unsigned *ende)
+{
+	LeinwandTyp *L = &FensterLw;
+	unsigned n = 0, h, pitch, lx, i, x0 = x; const char *p; unsigned char *ziel;
+	if (SetChar != SetMonoChar || !FensterLwOffen || AltschirmBeschreiben || NeueGrafik) return 0;
+	for (p = s; *p; n++) { size_t l; if (*p == '\010') return 0; if ((unsigned char)*p < 0x80) p++; else { Utf8Codepoint(p, &l); p += l; } }
+	if (x + n > maxx || x + n > TextRasterBreite || p - s > 1024) return 0;
+	if (n == 0) return 1;
+	if (y < L->oy || y >= L->oy + L->h || x < L->ox * 2 || x + n > (L->ox + L->b) * 2) return 0;
+	lx = x - L->ox * 2; pitch = L->b * 2;
+	i = lx * L->h + (y - L->oy);
+	ziel = (unsigned char *)L->pix + (unsigned long)(y - L->oy) * 16 * pitch + lx;
+	for (p = s; *p; x++, ziel++, i += L->h) {
+		unsigned cp, ch; const unsigned char *g; unsigned char *b = ziel;
+		if ((unsigned char)*p < 0x80) ch = cp = (unsigned char)*p++;
+		else { size_t l; cp = Utf8Codepoint(p, &l); p += l; ch = AtariByteFor(cp); if (ch == 0) ch = '?'; }
+		L->text[i] = cp; L->umgedreht[i] = 0;
+		g = ZSATZ(ch);
+		for (h = 0; h < 4; h++, g += 8) {
+			*b = g[0]; b += pitch; *b = g[2]; b += pitch; *b = g[4]; b += pitch; *b = g[6]; b += pitch;
+		}
+	}
+	for (h = x0 / 2; h <= (x - 1) / 2; h++) { TileInfo *k = &L->kachel[(h - L->ox) * L->h + (y - L->oy)]; k->bank = -1; k->index = 0; }
+	Schmutzig(x0 / 2, y, (x - 1) / 2, y);
+	*ende = x;
+	return 1;
+}
+
+/* Ein Rechteck aus Kacheln mit einem Bild füllen, wie SetMonoSprite je Kachel (patches/27): nur ganz im offenen Fenster, sonst 0. */
+int FlaecheSchnell(int x0, int y0, int x1, int y1, SpriteType *sprite)
+{
+	LeinwandTyp *L = &FensterLw; int x, y, j, b, hoehe; TileInfo t;
+	if (SetSprite != SetMonoSprite || !FensterLwOffen || AltschirmBeschreiben) return 0;
+	if (x0 > x1 || y0 > y1) return 0;
+	if (x0 < (int)L->ox || y0 < (int)L->oy || x1 >= (int)(L->ox + L->b) || y1 >= (int)(L->oy + L->h)) return 0;
+	b = x1 - x0 + 1; hoehe = y1 - y0 + 1; t = KachelVon(sprite);
+	{
+		uint16_t *w = &L->pix[(unsigned long)(y0 - (int)L->oy) * 16 * L->b + (unsigned)(x0 - (int)L->ox)];
+		for (y = 0; y < hoehe; y++)
+			for (j = 0; j < 16; j++, w += L->b) {
+				uint16_t v = htons((*sprite)[j]);
+				if (v == 0) memset(w, 0, (size_t)b * 2);
+				else for (x = 0; x < b; x++) w[x] = v;
+			}
+	}
+	for (x = x0 - (int)L->ox; x <= x1 - (int)L->ox; x++) {
+		unsigned a = (unsigned)x * L->h + (unsigned)(y0 - (int)L->oy), z = (unsigned)x * 2 * L->h + (unsigned)(y0 - (int)L->oy);
+		for (j = 0; j < hoehe; j++) L->kachel[a + j] = t;
+		for (j = 0; j < hoehe; j++) { L->text[z + j] = 0; L->text[z + L->h + j] = 0; L->umgedreht[z + j] = 0; L->umgedreht[z + L->h + j] = 0; }
+	}
+	Schmutzig((unsigned)x0, (unsigned)y0, (unsigned)x1, (unsigned)y1);
+	return 1;
+}

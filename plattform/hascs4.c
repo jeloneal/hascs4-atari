@@ -61,7 +61,7 @@ int main(int argc, char **argv)
 {
 	int i, spiel, sprache = 0; FILE *f; char t[160];
 	__argc = argc; __argv = argv;
-	if ((f = fopen("PROTOKOL.INF", "r"))) { fclose(f); ZustandOeffnen("ZUSTAND.TXT"); }
+	if ((f = fopen("PROTOKOL.INF", "r"))) { fclose(f); ZustandOeffnen("ZUSTAND.TXT"); BildschirmProtokoll = 1; }
 	else EingabeProtokoll = 0;
 	SkriptOeffnen("-");
 	InitWorkstation("HASCS IV");
